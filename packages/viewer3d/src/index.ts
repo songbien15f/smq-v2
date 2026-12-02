@@ -19,5 +19,5 @@ export type { OptionMesh } from './Shed3D';
 export type { ShedViewerProps, CameraFrame } from './ShedViewer';
 export { useContainerSize } from './useContainerSize';
 export { useMediaQuery, DESKTOP_QUERY } from './useMediaQuery';
-export { useSheetingTexture } from './useSheetingTexture';
+export { useRoofSheetingTexture, useSheetingTexture } from './useSheetingTexture';
 export { StudioEnvironment } from './StudioEnvironment';

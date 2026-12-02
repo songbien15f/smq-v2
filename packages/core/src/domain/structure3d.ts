@@ -33,8 +33,6 @@ import type { OpeningPart } from './openings3d';
 /** A part of the shell — the same descriptor the opening hardware uses. */
 export type StructurePart = OpeningPart;
 
-/** Roof eave overhang beyond the wall line, mm. */
-export const EAVE = 300;
 /** Roof sheet thickness, mm. */
 export const ROOF_SHEET = 40;
 /**
@@ -52,10 +50,50 @@ export const FRAME_SECTION = 150;
 export const PURLIN_SECTION = 100;
 /** Floor slab thickness, mm. */
 export const SLAB = 150;
-/** Gutter diameter, mm. */
-export const GUTTER_RADIUS = 85;
-/** Downpipe diameter, mm. */
-export const DOWNPIPE_RADIUS = 48;
+/** Thickness of the concrete slab the building stands on, mm. */
+export const SLAB_THICK = 100;
+/** How far the slab projects past the wall line on every side, mm — the plinth. */
+export const SLAB_LIP = 100;
+/**
+ * The slab's colour: concrete grey.
+ *
+ * A drawing constant, not a paint role — `ShedColors` has no concrete role and is not gaining one for
+ * this. It was the customer's **trim** colour until 2026-11-26, which painted one continuous red band
+ * round the foot of the building and read as a second course of flashing.
+ */
+export const SLAB_COLOR = '#b9b6ae';
+/**
+ * The gutter's cross-section, mm: the book's `115 Quad` (`gutter.gutter_size`, price book).
+ *
+ * Drawn as a rectangular box rather than a cylinder: the client's reference (`2026-11-30-3d-gutter-ref.png`)
+ * shows a quad gutter sitting under the roof edge, and a barrel read as a pipe.
+ */
+export const GUTTER_WIDTH = 115;
+export const GUTTER_HEIGHT = 100;
+/**
+ * Gap between the gutter's back face and the wall's outer face, mm.
+ *
+ * Two millimetres, never zero: a flashing lying in the sheeting's own plane flickers. It is also what
+ * makes the gutter read as "hugging the top of the wall" rather than growing out of it.
+ */
+export const GUTTER_BACK_GAP = 2;
+/** How far the roof's edge stops inside the gutter's outer face, mm (10–15 mm in the brief). */
+export const GUTTER_ROOF_SETBACK = 12;
+/** Gap between the gutter's top face and the roof sheet above it, mm. */
+export const GUTTER_TOP_GAP = 2;
+/**
+ * Downpipe sizes, from the book's own `downpipe` table: `90mm RND` (PVC) and `100x75` (STEEL, NSW).
+ *
+ * The SA book stocks a `100x50`; it is drawn as the same 100×75 because the drawing answers "is this a
+ * round or a rectangular pipe", and the difference is 25 mm on one side of a member seen from 20 m.
+ */
+export const DOWNPIPE_PVC_DIAMETER = 90;
+export const DOWNPIPE_STEEL_WIDTH = 100;
+export const DOWNPIPE_STEEL_DEPTH = 75;
+/** Gap between a downpipe and the wall (or column) face it is fixed to, mm. */
+export const DOWNPIPE_GAP = 2;
+/** How far a downpipe's mouth sits up inside its gutter, mm — no daylight at the joint. */
+export const DOWNPIPE_INTO_GUTTER = 10;
 /**
  * Height of the base trim along the foot of every sheeted wall, mm.
  *
@@ -81,6 +119,16 @@ export const BASE_TRIM_PROUD = 3;
 export const BASE_TRIM_LAP = 1;
 /** Full thickness of the base and corner trim, mm. */
 export const BASE_TRIM_THICK = BASE_TRIM_PROUD + BASE_TRIM_LAP;
+/**
+ * Whether the 3-D view draws the base flashing along the foot of every wall.
+ *
+ * **Off since 2026-11-30, by the client's decision.** In the 30/11 brief he crossed out the red band at
+ * the wall foot and asked for a concrete plinth instead: `slabParts` now stands 100 mm proud of the
+ * wall on every side, and that plinth is what reads as the building's foot. The code is kept, and its
+ * own tests run against it with `visible = true`, because the flashing has never had a BOM line and a
+ * later decision may want it back.
+ */
+export const SHOW_BASE_TRIM = false;
 /** Face width of one leg of the corner trim, mm. */
 export const CORNER_TRIM_FACE = 60;
 /**
@@ -96,10 +144,35 @@ export const CORNER_TRIM_PROUD = BASE_TRIM_PROUD + 1;
 export const CORNER_TRIM_THICK = CORNER_TRIM_PROUD + BASE_TRIM_LAP;
 /** Face width of one wing of the ridge cap, mm, measured down each slope. */
 export const RIDGE_CAP_WING = 175;
-/** Face width of a barge flashing, mm — one leg down the raking edge, one under the sheet. */
+/** Face width of a barge flashing, mm — one leg inboard along the roof, one under the sheet. */
 export const BARGE_FACE = 100;
+/**
+ * How far a barge's leg hangs below the roof plane, mm.
+ *
+ * This is what stops the roof edge from being a 40 mm sheet floating in air: from the gable end the
+ * barge now reads as a solid face a hand's width deep, as it does in the client's reference.
+ */
+export const BARGE_DROP = 110;
+/** How far a barge's leg laps up into the roof sheet, mm — keeps the two off a shared plane. */
+export const BARGE_LAP = 1;
+/** How clear of the gutter a barge leg ends, mm — its end face must not share the gutter's face. */
+export const BARGE_GUTTER_CLEAR = 1;
 /** How thick a flashing is, mm. */
 export const FLASHING_THICK = 3;
+/**
+ * Roof eave overhang at a **gutter** side, mm — 105.
+ *
+ * There is no 300 mm overhang any more (plan 2026-11-30). The bill adds only `roofEndAllowance`
+ * (`lib/bom/rules.ts:97`) to a sheet's length and counts sheets by Length ÷ cover, and it has no line
+ * for an eave at all, so a sheet hanging 300 mm past the wall was a drawing of steel nobody ordered.
+ *
+ * The sheet now stops `GUTTER_ROOF_SETBACK` inside the gutter's outer face: the water falls in the
+ * gutter, and from outside the roof edge, the gutter's face and the wall line up — the client's
+ * reference image.
+ */
+export const EAVE_SIDE = GUTTER_BACK_GAP + GUTTER_WIDTH - GUTTER_ROOF_SETBACK;
+/** Roof overhang at a **gable** end, mm: none. The sheet stops at the barge's outer face. */
+export const EAVE_GABLE = FLASHING_THICK;
 
 /** True when the roof falls to both sides of a ridge (a gable), not to one (a skillion). */
 export function hasRidge(shed: Pick<DimensionedShed, 'structureType'>): boolean {
@@ -132,24 +205,24 @@ export interface RoofGeometry {
   leftX: number;
   /** Centre of the right slope in x, mm. */
   rightX: number;
-  /** Full depth of the roof including both eave overhangs, mm. */
+  /** Full depth of the roof, including the flashing-thickness edge at each gable end, mm. */
   depth: number;
 }
 
 export function roofGeometry(shed: DimensionedShed): RoofGeometry {
   const pitch = (shed.roofPitchDeg * Math.PI) / 180;
   const rise = Math.tan(pitch) * (shed.span / 2);
-  const eaveDrop = Math.tan(pitch) * EAVE;
-  const halfRun = shed.span / 2 + EAVE;
+  const eaveDrop = Math.tan(pitch) * EAVE_SIDE;
+  const halfRun = shed.span / 2 + EAVE_SIDE;
   return {
     ridgeY: shed.height + rise,
     eaveDrop,
     midY: (shed.height - eaveDrop + shed.height + rise) / 2,
     slope: Math.hypot(halfRun, rise + eaveDrop),
     slopeAngle: Math.atan2(rise + eaveDrop, halfRun),
-    leftX: (shed.span / 2 - EAVE) / 2,
-    rightX: (shed.span / 2 + shed.span + EAVE) / 2,
-    depth: shed.length + EAVE * 2,
+    leftX: (shed.span / 2 - EAVE_SIDE) / 2,
+    rightX: (shed.span / 2 + shed.span + EAVE_SIDE) / 2,
+    depth: shed.length + EAVE_GABLE * 2,
   };
 }
 
@@ -164,15 +237,21 @@ export function roofParts(shed: DimensionedShed, roof: RoofGeometry): StructureP
   const z = shed.length / 2;
 
   if (!hasRidge(shed)) {
-    // One plane falling across the span: low wall at x = 0, high wall at x = span.
-    const rise = skillionRiseMm(shed);
+    /*
+     * One plane falling across the span: the low wall at x = 0, the high wall at x = span.
+     *
+     * The sheet runs from `EAVE_SIDE` outside the low wall (over the gutter) to `EAVE_GABLE` outside
+     * the high wall (under the high-eave capping), so its centre is off the span's own centre — the
+     * old formula drew the two sides symmetrically, which was right while both eaves were 300 mm.
+     */
     const angle = (shed.roofPitchDeg * Math.PI) / 180;
+    const centreX = (shed.span + EAVE_GABLE - EAVE_SIDE) / 2;
     return [
       {
         kind: 'roof-single',
         shape: 'box',
-        position: [shed.span / 2, shed.height + rise / 2, z],
-        size: [(shed.span + EAVE * 2) / Math.cos(angle), ROOF_SHEET, roof.depth],
+        position: [centreX, shed.height + centreX * Math.tan(angle), z],
+        size: [(shed.span + EAVE_SIDE + EAVE_GABLE) / Math.cos(angle), ROOF_SHEET, roof.depth],
         rotation: [0, 0, angle],
         color: colours.roof,
         finish: 'sheet',
@@ -405,7 +484,8 @@ function wallPlacement(shed: DimensionedShed, wall: WallSide) {
  * the rotated left wall get the same treatment as the front one. Each part carries its wall's
  * `rotationY` and its size is expressed in the wall's own axes (length along `u`, thickness across).
  */
-export function baseTrimParts(shed: DimensionedShed): StructurePart[] {
+export function baseTrimParts(shed: DimensionedShed, visible = SHOW_BASE_TRIM): StructurePart[] {
+  if (!visible) return [];
   const parts: StructurePart[] = [];
   const walls: WallSide[] = ['front', 'back', 'left', 'right'];
   /*
@@ -457,6 +537,30 @@ export function baseTrimParts(shed: DimensionedShed): StructurePart[] {
   }
 
   return parts;
+}
+
+/**
+ * The concrete slab, as a part, so every renderer draws the same plinth.
+ *
+ * Its top is `y = 0` and it stands `SLAB_LIP` proud of the wall line on every side. In the 3-D view it
+ * is the building's foot since 2026-11-30: the base flashing it replaced is switched off by
+ * `SHOW_BASE_TRIM`, and a 100 mm plinth is what the client asked for. Every opening starts at `y = 0`
+ * or above, so no door can be hidden behind the lip.
+ *
+ * **No BOM line** — the bill has no concrete item (`lib/bom/groups/additions.ts` is a disabled charge
+ * line) — which is row 52 of `docs/KNOWN-DEVIATIONS.md`.
+ */
+export function slabParts(shed: DimensionedShed): StructurePart[] {
+  return [
+    {
+      kind: 'slab',
+      shape: 'box',
+      position: [shed.span / 2, -SLAB_THICK / 2, shed.length / 2],
+      size: [shed.span + SLAB_LIP * 2, SLAB_THICK, shed.length + SLAB_LIP * 2],
+      color: SLAB_COLOR,
+      finish: 'concrete',
+    },
+  ];
 }
 
 /**
@@ -541,92 +645,94 @@ export function downpipeStations(shed: DimensionedShed): { wall: 'left' | 'right
 }
 
 /**
- * Gutter along each eave, with a downpipe at each end of each side.
+ * Gutter along each eave, and a straight downpipe at each end of each side.
+ *
+ * ## The shape is the book's
+ *
+ * `115 Quad` (`gutter.gutter_size` in the price book) is a rectangular profile, so the 3-D view draws a
+ * box: `GUTTER_WIDTH` across the wall, `GUTTER_HEIGHT` up it. The barrel it replaced read as a pipe, and
+ * the client's reference (2026-11-30) shows a quad gutter sitting directly under the roof edge — back
+ * face `GUTTER_BACK_GAP` off the sheeting, top `GUTTER_TOP_GAP` below the roof plane where the two meet.
+ *
+ * The top is measured against the roof plane at the gutter's **outer** face, not at the roof's edge: the
+ * roof slopes down towards the gutter, so that is the lowest of the two, and measuring there is what
+ * lets the barge reach the gutter's outer face without cutting into its top.
+ *
+ * ## The pipe goes straight down
+ *
+ * A downpipe is fixed to the wall and drops the full height: mouth inside the gutter body, foot on the
+ * slab at `y = 0`. There is no elbow and no offset piece — an elbow is 100 mm of geometry that reads as
+ * a mistake at 20 m, and the gutter is wide enough that a straight pipe stands under it.
+ *
+ * The shape follows `downpipeType`, which is the book's own kind (`lib/bom/groups/gutter.ts:128`):
+ * `PVC` is the `90mm RND` row, anything else the steel `100x75`. A carport has no wall to fix to, so its
+ * pipe stands against the **column** face (`WALL_DEPTH` in from the wall line).
  *
  * Always present: `gutter.ts` emits both for every building, including carports (a carport's quote
  * carries a gutter even though the sheeting note says it should not — see `KNOWN-DEVIATIONS.md`).
  */
 export function gutterParts(shed: DimensionedShed, roof: RoofGeometry): StructurePart[] {
   const parts: StructurePart[] = [];
-  const y = shed.height - roof.eaveDrop - 20;
-  const run = shed.length + EAVE * 2;
-
-  /*
-   * Where a downpipe stands.
-   *
-   * Its x used to be the **gutter's** x (−230 on the left), which left the pipe hanging 182 mm clear of
-   * the wall with nothing joining the two. A downpipe is fixed to the wall, so it now stands one radius
-   * plus 10 mm off the wall face — or off the **column** for a carport, which has no wall to fix to
-   * (its outer face is `WALL_DEPTH` in from the wall line).
-   */
   const openStructure = shed.structureType === 'gable_carport' || shed.structureType === 'skillion_carport';
   const faceLeft = openStructure ? WALL_DEPTH : 0;
   const faceRight = openStructure ? shed.span - WALL_DEPTH : shed.span;
-  const standOff = DOWNPIPE_RADIUS + 10;
+
+  const pitch = (shed.roofPitchDeg * Math.PI) / 180;
+  const outer = GUTTER_BACK_GAP + GUTTER_WIDTH;
+  const top = shed.height - Math.tan(pitch) * outer - ROOF_SHEET / (2 * Math.cos(pitch)) - GUTTER_TOP_GAP;
+  const run = shed.length + EAVE_GABLE * 2;
 
   // A skillion sheds water to its low side only, so it has one gutter.
-  const gutterXs = hasRidge(shed) ? [-EAVE + 70, shed.span + EAVE - 70] : [-EAVE + 70];
+  const gutterXs = hasRidge(shed)
+    ? [-(GUTTER_BACK_GAP + GUTTER_WIDTH / 2), shed.span + GUTTER_BACK_GAP + GUTTER_WIDTH / 2]
+    : [-(GUTTER_BACK_GAP + GUTTER_WIDTH / 2)];
+
+  const steel = shed.downpipeType.trim().toUpperCase() === 'STEEL';
+
   for (const x of gutterXs) {
+    const side: 'left' | 'right' = x < 0 ? 'left' : 'right';
     parts.push({
-      kind: `gutter-${x < 0 ? 'left' : 'right'}`,
-      shape: 'cylinder',
-      position: [x, y, shed.length / 2],
-      radius: GUTTER_RADIUS,
-      height: run,
-      rotation: [Math.PI / 2, 0, 0],
+      kind: `gutter-${side}`,
+      shape: 'box',
+      position: [x, top - GUTTER_HEIGHT / 2, shed.length / 2],
+      size: [GUTTER_WIDTH, GUTTER_HEIGHT, run],
       color: shed.colors.gutter,
       finish: 'metal',
     });
 
-    const side = x < 0 ? 'left' : 'right';
-    const pipeX = x < 0 ? faceLeft - standOff : faceRight + standOff;
-    /*
-     * The body stops 200 mm under the gutter so the offset piece has room, and its foot is at y = 0:
-     * the wall base, where a shoe turns the water out. Ending at the ground plane (−50) would float a
-     * pipe 50 mm below the slab on a building with `in_slab`.
-     */
-    const top = shed.height - roof.eaveDrop - 200;
-    const bottom = 0;
-    const bodyHeight = Math.max(100, top - bottom);
+    const face = side === 'left' ? faceLeft : faceRight;
+    const out = side === 'left' ? -1 : 1;
+    /** The mouth's height: inside the gutter body, so there is no gap to see through at the joint. */
+    const mouthY = top - GUTTER_HEIGHT + DOWNPIPE_INTO_GUTTER;
+    const stations = downpipeStations(shed)
+      .filter((station) => station.wall === side)
+      .map((station) => station.y);
 
-    for (const z of downpipeStations(shed)
-      .filter((s) => s.wall === side)
-      .map((s) => s.y)) {
-      parts.push({
-        kind: `downpipe-${side}-${z}`,
-        shape: 'cylinder',
-        position: [pipeX, bottom + bodyHeight / 2, z],
-        radius: DOWNPIPE_RADIUS,
-        height: bodyHeight,
-        color: shed.colors.downpipe,
-        finish: 'metal',
-      });
-      /*
-       * The offset: a short horizontal run from under the gutter to the top of the pipe. Without it the
-       * pipe's mouth is in mid-air; this is the piece that makes the two read as one assembly.
-       */
-      const offsetX = (x + pipeX) / 2;
-      parts.push({
-        kind: `downpipe-offset-${side}-${z}`,
-        shape: 'cylinder',
-        position: [offsetX, top + 40, z],
-        radius: DOWNPIPE_RADIUS * 0.9,
-        height: Math.max(60, Math.abs(x - pipeX) + DOWNPIPE_RADIUS),
-        rotation: [0, 0, Math.PI / 2],
-        color: shed.colors.downpipe,
-        finish: 'metal',
-      });
-      /* The shoe: 150 mm angling outwards, so the water leaves the wall instead of running down it. */
-      parts.push({
-        kind: `downpipe-shoe-${side}-${z}`,
-        shape: 'cylinder',
-        position: [pipeX + (x < 0 ? -35 : 35), 55, z],
-        radius: DOWNPIPE_RADIUS,
-        height: 150,
-        rotation: [0, 0, x < 0 ? Math.PI / 4 : -Math.PI / 4],
-        color: shed.colors.downpipe,
-        finish: 'metal',
-      });
+    for (const z of stations) {
+      if (steel) {
+        /*
+         * `DOWNPIPE_STEEL_WIDTH` across the wall, `DOWNPIPE_STEEL_DEPTH` along it, its back face
+         * `DOWNPIPE_GAP` off the wall (or column) — so its centre sits inside the gutter's width.
+         */
+        parts.push({
+          kind: `downpipe-${side}-${z}`,
+          shape: 'box',
+          position: [face + out * (DOWNPIPE_GAP + DOWNPIPE_STEEL_WIDTH / 2), mouthY / 2, z],
+          size: [DOWNPIPE_STEEL_WIDTH, mouthY, DOWNPIPE_STEEL_DEPTH],
+          color: shed.colors.downpipe,
+          finish: 'metal',
+        });
+      } else {
+        parts.push({
+          kind: `downpipe-${side}-${z}`,
+          shape: 'cylinder',
+          position: [face + out * (DOWNPIPE_GAP + DOWNPIPE_PVC_DIAMETER / 2), mouthY / 2, z],
+          radius: DOWNPIPE_PVC_DIAMETER / 2,
+          height: mouthY,
+          color: shed.colors.downpipe,
+          finish: 'metal',
+        });
+      }
     }
   }
 
@@ -636,19 +742,27 @@ export function gutterParts(shed: DimensionedShed, roof: RoofGeometry): Structur
 /**
  * The barge flashing: a raking cover along each roof edge at a gable end, plus the skillion's high eave.
  *
+ * ## Two boxes per raking edge, one flashing
+ *
+ * A barge is an L: a **cap** lying on the roof, `BARGE_FACE` wide inboard of the edge, and a **leg**
+ * hanging `BARGE_DROP` below it. The cap alone — what this drew until 2026-11-30 — left the roof edge as
+ * a 40 mm sheet in mid-air; the client's brief asks for a face at least 100 mm deep, which is the leg.
+ * Two boxes of one piece of trim, so the bill's piece counts do not change.
+ *
+ * ## Where each ends
+ *
+ * - The **cap** runs from where the ridge cap stops to `BARGE_GUTTER_CLEAR` inside the gutter's outer
+ *   face, so the two meet without sharing a face (a shared face flickers).
+ * - The **leg** stops at the gutter's back face, again that hair short: past it, it would be inside the
+ *   gutter's body. At the corner a person sees the gutter's stop end, which is how the detail is built.
+ *
  * ## The count is the bill's, not a guess
  *
- * `docs/KNOWN-DEVIATIONS.md` row 58 records what the desktop cuts and how this build orders it:
- * a gable has **four** raking pieces (`TopHatQuote.cs:1861`), a skillion **two** raking ends plus one
- * run along its high eave (`SkillionBuildingQuote.cs:1414`, `SubMaterial.cs:827,844-850`). The drawing
- * matches the bill piece for piece, so an estimator counting pieces on the screen gets the number the
- * quote was priced from.
- *
- * ## Why it is drawn as a narrow strip rather than an L
- *
- * At 20 m a barge reads as a painted line down the raking edge. The strip runs `BARGE_FACE` down the
- * slope, sits on top of the sheet, and stops at the gutter — it does not lap it, so the two never
- * fight for the same pixels.
+ * `docs/KNOWN-DEVIATIONS.md` row 58 records what the desktop cuts and how this build orders it: a gable
+ * has **four** raking pieces (`TopHatQuote.cs:1861`), a skillion **two** raking ends plus one run along
+ * its high eave (`SkillionBuildingQuote.cs:1414`, `SubMaterial.cs:827,844-850`). The drawing matches the
+ * bill piece for piece, so an estimator counting pieces on the screen gets the number the quote was
+ * priced from.
  */
 export function bargeParts(shed: DimensionedShed, roof: RoofGeometry): StructurePart[] {
   const parts: StructurePart[] = [];
@@ -657,49 +771,64 @@ export function bargeParts(shed: DimensionedShed, roof: RoofGeometry): Structure
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   /*
-   * The roof sheet runs out over the end walls by `EAVE`, so the raking edges — and therefore the
-   * barge — are at the roof's own ends, not at the wall line.
+   * The roof no longer runs out past the walls, so a raking edge sits at the barge's own outer face:
+   * `EAVE_GABLE` (one flashing thickness) past each end wall.
    */
-  const frontZ = -EAVE;
-  const backZ = shed.length + EAVE;
-  /*
-   * Where a barge **stops** on the way down: just clear of the gutter's inner face.
-   *
-   * The gutter hangs on the eave, its centre 70 mm in from the sheet's outer edge, so its barrel
-   * reaches `GUTTER_RADIUS` further out. A flashing drawn all the way to the sheet's edge ran straight
-   * through that barrel (measured: the low end at x = −304, y = 2 968, inside a barrel spanning
-   * x −315…−145, y 2 842…3 012). It now stops 5 mm short of the barrel's tangent, so the two read as
-   * meeting without one drawing over the other.
-   */
-  const gutterInner = EAVE - 70 - GUTTER_RADIUS + 5;
+  const frontEdge = -EAVE_GABLE;
+  const backEdge = shed.length + EAVE_GABLE;
+  const outer = GUTTER_BACK_GAP + GUTTER_WIDTH;
+  /** Centre of a box of `face`, starting `BARGE_LAP` inside the edge — never on it. */
+  const inwardFrom = (edge: number, inward: 1 | -1, face: number): number =>
+    edge + inward * (BARGE_LAP + face / 2);
+
+  const ends = [
+    [frontEdge, 1, 'front'],
+    [backEdge, -1, 'back'],
+  ] as const;
 
   if (hasRidge(shed)) {
-    /*
-     * Four raking pieces: two slopes at each gable end. Each starts where the **ridge cap** stops
-     * (`RIDGE_CAP_WING` down the slope) rather than at the apex: a barge drawn from the apex would lie
-     * in exactly the cap's own plane, and two coplanar faces flicker.
-     */
     const apexX = shed.span / 2;
-    const t0 = RIDGE_CAP_WING;
-    const t1 = (apexX + gutterInner) / cos;
-    const length = t1 - t0;
-    const tMid = (t0 + t1) / 2;
+    /** Height of the roof's centre plane, `t` mm down the slope from the apex. */
+    const planeAt = (t: number): number => roof.ridgeY - t * sin;
+    const capT0 = RIDGE_CAP_WING;
+    const capT1 = (apexX + outer - BARGE_GUTTER_CLEAR) / cos;
+    const legT1 = (apexX + GUTTER_BACK_GAP - BARGE_GUTTER_CLEAR) / cos;
+    const capMid = (capT0 + capT1) / 2;
+    const legMid = (capT0 + legT1) / 2;
+
     for (const side of [-1, 1] as const) {
-      for (const [z, end] of [
-        [frontZ, 'front'],
-        [backZ, 'back'],
-      ] as const) {
+      const rotation = side === -1 ? angle : -angle;
+      const tag = side === -1 ? 'left' : 'right';
+      for (const [edge, inward, end] of ends) {
         parts.push({
-          kind: `barge-${side === -1 ? 'left' : 'right'}-${end}`,
+          kind: `barge-${tag}-${end}`,
           shape: 'box',
-          position: [apexX + side * tMid * cos, roof.ridgeY - tMid * sin + lift, z],
-          size: [length, FLASHING_THICK, BARGE_FACE],
-          rotation: [0, 0, side === -1 ? angle : -angle],
+          position: [
+            apexX + side * capMid * cos,
+            planeAt(capMid) + lift,
+            inwardFrom(edge, inward, BARGE_FACE),
+          ],
+          size: [capT1 - capT0, FLASHING_THICK, BARGE_FACE],
+          rotation: [0, 0, rotation],
+          color: shed.colors.barge,
+          finish: 'trim',
+        });
+        parts.push({
+          kind: `barge-leg-${tag}-${end}`,
+          shape: 'box',
+          position: [
+            apexX + side * legMid * cos,
+            planeAt(legMid) - ROOF_SHEET / 2 + BARGE_LAP - BARGE_DROP / 2,
+            inwardFrom(edge, inward, FLASHING_THICK),
+          ],
+          size: [legT1 - capT0, BARGE_DROP, FLASHING_THICK],
+          rotation: [0, 0, rotation],
           color: shed.colors.barge,
           finish: 'trim',
         });
       }
     }
+
     return parts;
   }
 
@@ -712,22 +841,35 @@ export function bargeParts(shed: DimensionedShed, roof: RoofGeometry): Structure
    */
   const tan = Math.tan(angle);
   const planeY = (x: number): number => shed.height + x * tan;
-  const lowX = -gutterInner;
-  const highX = shed.span + EAVE;
+  const lowX = -(outer - BARGE_GUTTER_CLEAR);
+  const highX = shed.span + EAVE_GABLE;
   // The raking pieces stop one face width short of the high edge, where the high-eave run takes over.
   const highStripX = highX - BARGE_FACE * cos;
-  const dx = highStripX - lowX;
-  const length = dx / cos;
-  const midX = (lowX + highStripX) / 2;
-  for (const [z, end] of [
-    [frontZ, 'front'],
-    [backZ, 'back'],
-  ] as const) {
+  const capMidX = (lowX + highStripX) / 2;
+  const capLength = (highStripX - lowX) / cos;
+  const legLowX = -(GUTTER_BACK_GAP - BARGE_GUTTER_CLEAR);
+  const legMidX = (legLowX + highStripX) / 2;
+  const legLength = (highStripX - legLowX) / cos;
+
+  for (const [edge, inward, end] of ends) {
     parts.push({
       kind: `barge-raking-${end}`,
       shape: 'box',
-      position: [midX, planeY(midX) + lift, z],
-      size: [length, FLASHING_THICK, BARGE_FACE],
+      position: [capMidX, planeY(capMidX) + lift, inwardFrom(edge, inward, BARGE_FACE)],
+      size: [capLength, FLASHING_THICK, BARGE_FACE],
+      rotation: [0, 0, angle],
+      color: shed.colors.barge,
+      finish: 'trim',
+    });
+    parts.push({
+      kind: `barge-raking-leg-${end}`,
+      shape: 'box',
+      position: [
+        legMidX,
+        planeY(legMidX) - ROOF_SHEET / 2 + BARGE_LAP - BARGE_DROP / 2,
+        inwardFrom(edge, inward, FLASHING_THICK),
+      ],
+      size: [legLength, BARGE_DROP, FLASHING_THICK],
       rotation: [0, 0, angle],
       color: shed.colors.barge,
       finish: 'trim',
@@ -847,7 +989,7 @@ export function frameParts(shed: DimensionedShed, roof: RoofGeometry): Structure
      * The portal rafter spans **wall to ridge**, not eave to eaves.
      *
      * It used to be drawn with `roof.slope` and centred on `roof.leftX`, both of which belong to the
-     * *roof sheet* — and the sheet runs out over the eave (`EAVE`, 300 mm each side). The result was a
+     * *roof sheet* — and the sheet used to run out over the eave by 300 mm each side. The result was a
      * rafter end 315 mm outside the wall face: the grey tab a visitor sees under the gutter, and, once
      * the roof was hidden, the most obviously wrong piece of steel in the model (measured 2026-11-24).
      *
@@ -921,7 +1063,8 @@ export function purlinAndGirtParts(
   if (layout === null) return [];
   const parts: StructurePart[] = [];
   const roof = roofGeometry(shed);
-  const run = shed.length + EAVE * 2;
+  // The roof's own length: purlins stop at the roof ends, which no longer overhang the walls.
+  const run = shed.length + EAVE_GABLE * 2;
 
   /*
    * A purlin runs **along the length**, parallel to the ridge, and is carried by the rafters at
@@ -1028,6 +1171,8 @@ export function structureParts(
 ): StructurePart[] {
   const roof = roofGeometry(shed);
   const parts: StructurePart[] = [
+    // Under everything, and there when the roof is lifted off: it is the floor.
+    ...slabParts(shed),
     ...frameParts(shed, roof),
     ...purlinAndGirtParts(shed, options.frameRows),
     // Gable ends are walls, not roof: they stay when the roof is hidden, the way a real building

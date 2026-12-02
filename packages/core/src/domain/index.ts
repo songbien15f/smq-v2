@@ -24,6 +24,7 @@ export * from "./roof";
 export * from "./roofPitch";
 export * from "./schema";
 export * from "./selection";
+export * from "./sheetProfile";
 export * from "./sheeting";
 export * from "./skylightSnap";
 export * from "./structureCodes";

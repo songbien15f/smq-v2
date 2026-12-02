@@ -29,7 +29,7 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { ShedConfig, Opening, OptionKind, DimensionedShed, FrameRowLayout } from '@sq/core/domain';
-import { buildWallGeometries, type WallGeometry } from '@sq/core/domain';
+import { buildWallGeometries, sheetRibProfile, type WallGeometry } from '@sq/core/domain';
 import {
   openingParts,
   structureParts,
@@ -37,7 +37,7 @@ import {
 } from '@sq/core/domain';
 import { resolveOptions, type ResolvedOption } from '@sq/core/domain';
 import { AnyPart } from './PartMesh';
-import { useSheetingTexture } from './useSheetingTexture';
+import { useRoofSheetingTexture, useSheetingTexture } from './useSheetingTexture';
 
 /** Wall thickness, mm. */
 const WALL_DEPTH = 50;
@@ -51,19 +51,6 @@ const MEZZANINE_SLAB = 150;
 const AWNING_PANEL = 60;
 /** Thickness of a dividing wall, mm. */
 const DIVIDING_WALL_THICKNESS = 100;
-/**
- * Colour of the floor slab, a fixed concrete grey.
- *
- * It used to be `config.colors.barge` — the customer's **trim** colour. With Manor Red trim the slab's
- * edge became one continuous red band round the foot of the building, running under every door, and
- * because it sits directly beneath the new base flashing it read as a second course of trim. The
- * client's complaint about "viền trim đỏ bottom" is partly this: concrete is not a painted sheet.
- *
- * A slab is not part of the trim system, so it takes no colour role. `ShedColors` has no concrete
- * role and is not gaining one for a drawing constant.
- */
-const SLAB_COLOR = '#b9b6ae';
-
 /** One box (or prism) the 3D layer draws for an option, in millimetres. */
 export interface OptionMesh {
   id: string;
@@ -249,7 +236,16 @@ export function Shed3D({
    */
   frameRows?: FrameRowLayout | null;
 }) {
-  const wallTexture = useSheetingTexture();
+  /*
+   * One rib per pitch of the **profile actually chosen**, and a second texture for the roof because its
+   * ribs run up the slope and its UVs are not millimetres. The roof's repeat is the part's depth over
+   * the pitch, which is why the texture is built from `config.length` here rather than per part.
+   */
+  const wallTexture = useSheetingTexture(sheetRibProfile(config.wallProfile).pitchMm);
+  const roofTexture = useRoofSheetingTexture(
+    sheetRibProfile(config.roofProfile).pitchMm,
+    config.length + 2 * 0.003,
+  );
   const walls = useMemo(() => buildWallGeometries(config), [config]);
   const optionMeshes = useMemo(() => buildOptionMeshes(config), [config]);
 
@@ -274,11 +270,7 @@ export function Shed3D({
 
   return (
     <group scale={[MM_TO_M, MM_TO_M, MM_TO_M]}>
-      {/* Floor slab. Concrete, not trim — see `SLAB_COLOR`. */}
-      <mesh position={[config.span / 2, -25, config.length / 2]} receiveShadow>
-        <boxGeometry args={[config.span, 50, config.length]} />
-        <meshStandardMaterial color={SLAB_COLOR} roughness={0.95} />
-      </mesh>
+      {/* The floor slab is a `slab` part now (`slabParts` in `@sq/core/domain`), with the plinth. */}
 
       {/* Four holed walls, each positioned and rotated by its domain transform. */}
       {walls.map((wall) => {
@@ -335,9 +327,16 @@ export function Shed3D({
         );
       })}
 
-      {/* Frame, roof, trim and gutters: the shell the quote always includes. */}
+      {/*
+        Frame, slab, roof, trim and gutters: the shell the quote always includes. A roof part takes the
+        roof texture — its ribs run along the slope — and every other sheeted part the wall's.
+      */}
       {shell.map((part, index) => (
-        <AnyPart key={`${part.kind}-${index}`} part={part} />
+        <AnyPart
+          key={`${part.kind}-${index}`}
+          part={part}
+          sheetTexture={part.kind.startsWith('roof-') ? roofTexture : wallTexture}
+        />
       ))}
 
       {/* Added objects. Drawn after the roof so a skylight reads as sitting on

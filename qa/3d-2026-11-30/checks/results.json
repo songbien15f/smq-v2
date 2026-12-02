@@ -1,0 +1,48 @@
+[
+  {
+    "case": "gable-9x6",
+    "check": "two still frames are identical",
+    "a": "D:\\Docs\\OS.mr.Thi\\02.smartquote_v2\\qa\\3d-2026-11-30\\checks\\gable-9x6-still-a.png",
+    "b": "D:\\Docs\\OS.mr.Thi\\02.smartquote_v2\\qa\\3d-2026-11-30\\checks\\gable-9x6-still-b.png"
+  },
+  {
+    "case": "gable-9x6",
+    "check": "canvas has content",
+    "mean": 0
+  },
+  {
+    "case": "gable-9x6",
+    "check": "no console errors",
+    "errors": []
+  },
+  {
+    "case": "skillion-8x6",
+    "check": "canvas has content",
+    "mean": 0
+  },
+  {
+    "case": "skillion-8x6",
+    "check": "no console errors",
+    "errors": []
+  },
+  {
+    "case": "carport-6x6",
+    "check": "canvas has content",
+    "mean": 0
+  },
+  {
+    "case": "carport-6x6",
+    "check": "no console errors",
+    "errors": []
+  },
+  {
+    "case": "shed-3x3",
+    "check": "canvas has content",
+    "mean": 0
+  },
+  {
+    "case": "shed-3x3",
+    "check": "no console errors",
+    "errors": []
+  }
+]

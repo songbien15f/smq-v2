@@ -10,6 +10,9 @@ import {
   ROLLER_GUIDE_SINK,
   ROLLER_TRACK_WIDTH,
   TRACK_INSET,
+  WINDOW_FRAME,
+  WINDOW_TRIM_FACE,
+  WINDOW_TRIM_USES_FRAME_COLOUR,
 } from '../openings3d';
 import { WALL_DEPTH } from '../structure3d';
 
@@ -273,30 +276,41 @@ describe('roller door — mounted on the inside face', () => {
 });
 
 describe('trim ring — four sides, one section, barge colour', () => {
-  const cases: { name: string; o: Opening }[] = [
-    { name: 'window', o: opening({ type: 'window', width: 1800, height: 900, sill: 1800 }) },
-    { name: 'PA door', o: opening({ type: 'pa_door', width: 820, height: 2040 }) },
+  /*
+   * A window's ring took `colors.barge` until 2026-11-30, when the brief asked for it to match the
+   * window's own frame (one constant, `WINDOW_TRIM_USES_FRAME_COLOUR`, flips it back). Its face is
+   * `WINDOW_TRIM_FACE` (30 mm) so the flashing does not eat the glass; a PA door keeps 45 mm in the
+   * barge colour.
+   */
+  const cases: { name: string; o: Opening; colour: string; face: number }[] = [
+    {
+      name: 'window',
+      o: opening({ type: 'window', width: 1800, height: 900, sill: 1800 }),
+      colour: WINDOW_TRIM_USES_FRAME_COLOUR ? colors.window : colors.barge,
+      face: WINDOW_TRIM_FACE,
+    },
+    { name: 'PA door', o: opening({ type: 'pa_door', width: 820, height: 2040 }), colour: colors.barge, face: OPENING_TRIM_FACE },
   ];
 
-  for (const { name, o } of cases) {
+  for (const { name, o, colour, face } of cases) {
     it(`${name}: has all four sides`, () => {
       const kinds = openingParts(o, 200, colors).map((part) => part.kind);
       expect(kinds).toEqual(expect.arrayContaining(['trim-head', 'trim-sill', 'trim-left', 'trim-right']));
     });
 
-    it(`${name}: every side is barge-coloured, the same section, at the same depth`, () => {
+    it(`${name}: every side is one colour, the same section, at the same depth`, () => {
       const ring = openingParts(o, 200, colors).filter((part) => part.kind.startsWith('trim-'));
       expect(ring).toHaveLength(4);
       for (const part of ring) {
-        expect(part.color, `${part.kind} colour`).toBe(colors.barge);
+        expect(part.color, `${part.kind} colour`).toBe(colour);
         expect(part.position[2] - (part.size?.[2] ?? 0) / 2, `${part.kind} front face`).toBeCloseTo(0, 6);
         expect(part.size?.[2], `${part.kind} depth`).toBe(OPENING_TRIM_DEPTH);
       }
       // Head and sill span the full inside width and are one face wide; jambs are the same width.
       const head = ring.find((part) => part.kind === 'trim-head');
       const left = ring.find((part) => part.kind === 'trim-left');
-      expect(head?.size?.[1]).toBe(OPENING_TRIM_FACE);
-      expect(left?.size?.[0]).toBe(OPENING_TRIM_FACE);
+      expect(head?.size?.[1]).toBe(face);
+      expect(left?.size?.[0]).toBe(face);
     });
 
     it(`${name}: the ring encloses the hole — head above, sill below, jambs either side`, () => {
@@ -417,18 +431,29 @@ describe('roller door', () => {
 describe('window', () => {
   const win = opening({ type: 'window', width: 1800, height: 900, sill: 1800 });
   const parts = openingParts(win, 500, colors);
+  const glass = () => parts.filter((part) => part.finish === 'glass');
 
-  it('has a frame ring, glass and a mullion above 900 mm', () => {
+  it('has a frame ring, two panes, a mullion and two sash rails above 900 mm', () => {
     const kinds = parts.map((part) => part.kind);
     expect(kinds).toEqual(
-      expect.arrayContaining(['glass', 'frame-left', 'frame-right', 'frame-head', 'frame-sill', 'mullion']),
+      expect.arrayContaining([
+        'glass-left',
+        'glass-right',
+        'frame-left',
+        'frame-right',
+        'frame-head',
+        'frame-sill',
+        'mullion',
+        'window-rail-head',
+        'window-rail-sill',
+      ]),
     );
   });
 
   it('leaves the glass visible: no solid part covers the whole opening', () => {
     // A single box larger than the hole is what the editor drew for a while: the glass sat on a
     // solid panel, so the window read as a painted rectangle.
-    const solid = parts.filter((part) => part.kind !== 'glass' && part.shape === 'box');
+    const solid = parts.filter((part) => part.finish !== 'glass' && part.shape === 'box');
     for (const part of solid) {
       const [w, h] = part.size ?? [0, 0];
       expect(w >= win.width && h >= win.height).toBe(false);
@@ -437,16 +462,14 @@ describe('window', () => {
 
   it('keeps the frame and the trim flush with the wall, inside the hole', () => {
     /*
-     * Superseded 2026-11-25 by the client's rule: the frame and flashings must be **flush with the
-     * outside face**, not 25 mm proud of it. The old numbers (−25/−45) were a deliberate step in the
-     * right direction on 2026-11-24 and are now wrong; the test is rewritten rather than deleted so
-     * the reason survives.
+     * The client's rule of 2026-11-25 still stands: the frame and flashings must be **flush with the
+     * outside face**, not proud of it.
      *
-     * What is checked now:
+     * What is checked:
      *   - nothing has an outer face in front of the sheeting plane;
      *   - the frame is *behind* the ring, not embedded in the cladding (its back face stays inside
      *     the 90 mm hole depth);
-     *   - no two stacked faces coincide, which is what would flicker.
+     *   - the ring's back face and the frame's front face never coincide, which is what would flicker.
      */
     const ringFront = 0;
     for (const part of parts) {
@@ -468,14 +491,44 @@ describe('window', () => {
     expect(frameFront).toBeGreaterThan(ringBack);
   });
 
-  it('omits the mullion on a narrow window', () => {
-    const narrow = openingParts(opening({ type: 'window', width: 900, height: 900, sill: 1200 }), 0, colors);
+  it('gives a 900 x 900 window 80 % glass each way, with four equal frame bars', () => {
+    /*
+     * The brief's number: a 900 window had 624 mm of glass (48 %) behind a 90 mm frame and a 45 mm
+     * ring. With `WINDOW_FRAME` 40 and `WINDOW_TRIM_FACE` 30 it carries 754 mm (84 %).
+     */
+    const square = openingParts(opening({ type: 'window', width: 900, height: 900, sill: 900 }), 0, colors);
+    const panes = square.filter((part) => part.finish === 'glass');
+    const glassWidth = panes.reduce((sum, pane) => sum + (pane.size?.[0] ?? 0), 0);
+    const glassHeight = Math.max(...panes.map((pane) => pane.size?.[1] ?? 0));
+    expect(glassWidth / 900).toBeGreaterThanOrEqual(0.8);
+    expect(glassHeight / 900).toBeGreaterThanOrEqual(0.8);
+
+    const bars = square.filter((part) => part.kind.startsWith('frame-'));
+    expect(bars).toHaveLength(4);
+    for (const bar of bars) {
+      // Each bar is one section wide in exactly one direction: a 40 mm face.
+      const [w, h] = bar.size ?? [0, 0];
+      expect(Math.min(w, h), bar.kind).toBe(WINDOW_FRAME);
+    }
+  });
+
+  it('puts a mullion on a 900 mm window, and none on a narrow one', () => {
+    const square = openingParts(opening({ type: 'window', width: 900, height: 900, sill: 900 }), 0, colors);
+    expect(square.some((part) => part.kind === 'mullion')).toBe(true);
+    const narrow = openingParts(opening({ type: 'window', width: 600, height: 900, sill: 1200 }), 0, colors);
     expect(narrow.some((part) => part.kind === 'mullion')).toBe(false);
+    expect(narrow.filter((part) => part.finish === 'glass')).toHaveLength(1);
+  });
+
+  it('offsets the two panes in depth, which is what reads as a sliding window', () => {
+    const panes = glass();
+    const zs = panes.map((pane) => pane.position[2]).sort((a, b) => a - b);
+    expect(zs[1] - zs[0]).toBeCloseTo(15, 6);
   });
 
   it('sits at the sill it was given', () => {
-    const glass = parts.find((part) => part.kind === 'glass');
-    expect(glass?.position[1]).toBeCloseTo(win.sill + win.height / 2);
+    const pane = parts.find((part) => part.finish === 'glass');
+    expect(pane?.position[1]).toBeCloseTo(win.sill + win.height / 2);
   });
 });
 
@@ -639,15 +692,34 @@ describe('round 3 left every other opening alone', () => {
       part.finish,
     ]);
 
-  const WINDOW_BEFORE = JSON.parse(
-    '[["glass",[1400,2250,75],[1524,624,10],null,"#9fc3d0","glass"],["frame-left",[593,2250,57],[90,804,60],null,"#323232","trim"],["frame-right",[2207,2250,57],[90,804,60],null,"#323232","trim"],["frame-head",[1400,2607,57],[1704,90,60],null,"#323232","trim"],["frame-sill",[1400,1893,57],[1704,90,60],null,"#323232","trim"],["mullion",[1400,2250,57],[46,624,60],null,"#323232","trim"],["trim-head",[1400,2676,12.5],[1797,45,25],null,"#e4e2d5","trim"],["trim-sill",[1400,1824,12.5],[1797,45,25],null,"#e4e2d5","trim"],["trim-left",[524,2250,12.5],[45,807,25],null,"#e4e2d5","trim"],["trim-right",[2276,2250,12.5],[45,807,25],null,"#e4e2d5","trim"]]',
-  );
+  /*
+   * The window's round-3 snapshot was deleted here on 2026-11-30: the window geometry changed by the
+   * client's brief (40 mm frame, 30 mm ring in the frame's colour, 84 % glass, mullion from 900 mm),
+   * so the list it held is no longer a truth worth pinning. What replaced it is asserted by name in
+   * `describe('window')` above.
+   */
   const PA_BEFORE = JSON.parse(
     '[["trim-head",[910,2016,12.5],[817,45,25],null,"#e4e2d5","trim"],["trim-sill",[910,24,12.5],[817,45,25],null,"#e4e2d5","trim"],["trim-left",[524,1020,12.5],[45,1947,25],null,"#e4e2d5","trim"],["trim-right",[1296,1020,12.5],[45,1947,25],null,"#e4e2d5","trim"],["leaf",[883.531,1020,-113.669],[727,1947,45],[0,0.384,0],"#323232","door"],["leaf-handle",[1139.675,981.06,-253.658],[150,28,28],[0,0.384,0],"#e4e2d5","metal"],["hinge-0.18",[556.5,396.96,22],[36,90,40],null,"#e4e2d5","metal"],["hinge-0.5",[556.5,1020,22],[36,90,40],null,"#e4e2d5","metal"],["hinge-0.82",[556.5,1643.04,22],[36,90,40],null,"#e4e2d5","metal"]]',
   );
 
-  it('a window is unchanged', () => {
-    expect(compact(opening({ type: 'window', width: 1800, height: 900, sill: 1800 }))).toEqual(WINDOW_BEFORE);
+  /*
+   * The **window** is no longer byte-identical: the 2026-11-30 brief changed its frame, its ring, its
+   * glass and its mullion on purpose. The snapshot above stays as the record of what round 3 was
+   * guarding (a window unchanged by the sill parameter), and the assertion below now states what the
+   * window *is* — so a regression in the new geometry still fails here, in one place.
+   */
+  it('a window now matches the 2026-11-30 brief instead of the round-3 snapshot', () => {
+    const parts = openingParts(opening({ type: 'window', width: 1800, height: 900, sill: 1800 }), 500, colors);
+    const frame = parts.filter((part) => part.kind.startsWith('frame-'));
+    expect(frame).toHaveLength(4);
+    for (const bar of frame) expect(Math.min(...(bar.size ?? [0, 0]).slice(0, 2))).toBe(WINDOW_FRAME);
+    expect(parts.some((part) => part.kind === 'mullion')).toBe(true);
+    const ring = parts.filter((part) => part.kind.startsWith('trim-'));
+    for (const side of ring) {
+      expect(side.color).toBe(WINDOW_TRIM_USES_FRAME_COLOUR ? colors.window : colors.barge);
+    }
+    // The round-3 window is still not the old one: the old glass was one 1524 x 624 pane.
+    expect(parts.some((part) => part.kind === 'glass')).toBe(false);
   });
 
   it('a PA door is unchanged', () => {

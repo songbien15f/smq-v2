@@ -11,13 +11,12 @@
 
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { buildWallGeometries, openingParts, structureParts } from '@sq/core/domain';
+import { buildWallGeometries, openingParts, sheetRibProfile, structureParts } from '@sq/core/domain';
 import type { DimensionedShed, Opening, WallSide } from '@sq/core/domain';
-import { buildWallShape, AnyPart, useSheetingTexture } from '@sq/viewer3d';
+import { buildWallShape, AnyPart, useRoofSheetingTexture, useSheetingTexture } from '@sq/viewer3d';
 
 /** Wall thickness, mm — the same value the editor extrudes. */
 const WALL_DEPTH = 50;
-const SLAB = 150;
 
 const SIDES: WallSide[] = ['front', 'back', 'left', 'right'];
 
@@ -28,7 +27,13 @@ interface Props {
 }
 
 export function DemoBuilding({ config, showRoof, showDoors }: Props) {
-  const wallTexture = useSheetingTexture();
+  // One rib per pitch of the chosen profile, and a second texture for the roof: its ribs run up the
+  // slope and its UVs come from a box, not from millimetres.
+  const wallTexture = useSheetingTexture(sheetRibProfile(config.wallProfile).pitchMm);
+  const roofTexture = useRoofSheetingTexture(
+    sheetRibProfile(config.roofProfile).pitchMm,
+    config.length + 2 * 0.003,
+  );
 
   const walls = useMemo(
     () => buildWallGeometries(config).map((wall) => ({ wall, shape: buildWallShape(wall) })),
@@ -48,11 +53,7 @@ export function DemoBuilding({ config, showRoof, showDoors }: Props) {
 
   return (
     <group scale={[0.001, 0.001, 0.001]}>
-      {/* Slab, slightly larger than the shed so it reads as an apron. */}
-      <mesh position={[config.span / 2, -SLAB / 2, config.length / 2]} receiveShadow>
-        <boxGeometry args={[config.span + 1200, SLAB, config.length + 1200]} />
-        <meshStandardMaterial color="#b8b3a9" roughness={0.95} metalness={0} />
-      </mesh>
+      {/* The slab is a core part now (`slabParts`), with its 100 mm plinth. */}
 
       {/* Four walls, each with its own holes, in the product's own transform. */}
       {walls.map(({ wall, shape }) => {
@@ -93,9 +94,13 @@ export function DemoBuilding({ config, showRoof, showDoors }: Props) {
         );
       })}
 
-      {/* Roof, trim, gutters, gable ends and the steel frame. */}
+      {/* Slab, frame, roof, trim, gutters and gable ends. A roof part takes the roof texture. */}
       {shell.map((part, index) => (
-        <AnyPart key={`${part.kind}-${index}`} part={part} />
+        <AnyPart
+          key={`${part.kind}-${index}`}
+          part={part}
+          sheetTexture={part.kind.startsWith('roof-') ? roofTexture : wallTexture}
+        />
       ))}
     </group>
   );

@@ -1310,9 +1310,9 @@ Cách dựng, từ ngoài vào trong:
 
 | Lớp | `z` | Ghi chú |
 |---|---|---|
-| Viền trim (`trim-*`) | 0 … 25 | mặt trước **đúng mặt tôn**; 45 mm mỗi cạnh, cùng tiết diện cho cửa sổ và PA door |
-| Khung cửa sổ (`frame-*`) | 27 … 87 | lùi sau viền 2 mm, vẫn trong lỗ sâu 90 mm |
-| Kính | 70 … 80 | trong khung, nhìn xuyên qua |
+| Viền trim (`trim-*`) | 0 … 25 | mặt trước **đúng mặt tôn**; cửa sổ **30 mm màu khung**, PA door 45 mm màu `barge` |
+| Khung cửa sổ (`frame-*`) | 27 … 87 | lùi sau viền 2 mm, vẫn trong lỗ sâu 90 mm; tiết diện **40 mm** |
+| Kính | 30 … 40 (tâm 35) | đưa ra gần mặt ngoài để lòng lỗ nông; 2 ô lệch nhau 15 mm khi có đố |
 | Ngưỡng PA door (`trim-sill`) | 0 … 25 | nay cao bằng 3 cạnh kia, sát sàn |
 
 **Chống z-fighting, ba lớp:** (1) viền nằm **trong lỗ**, không đè lên tôn nên không cùng mặt với tôn;
@@ -1323,10 +1323,10 @@ thanh của viền không chồng nhau — đầu và ngưỡng chạy hết b�
 
 | Mảnh | Số đo | Số lượng |
 |---|---|---|
-| Base trim | cao **75 mm**, dày 4 mm (1 mm lấp vào tôn + 3 mm nhô) | mỗi tường có tôn một dải, **ngắt** ở mọi ô cửa chạm sàn |
+| Base trim | cao **75 mm**, dày 4 mm (1 mm lấp vào tôn + 3 mm nhô) — **tắt từ 30/11**, `SHOW_BASE_TRIM = false` | code giữ nguyên, test chạy với `visible = true`; thay bằng bệ bê tông |
 | Corner trim | mỗi cánh **60 mm**, nhô 4 mm (1 mm hơn base để không đồng phẳng) | 4 góc × 2 cánh; **bỏ** góc có một phía tường mở; carport **0** |
 | Ridge cap | 2 cánh **175 mm** nằm trên hai slope, gặp nhau đúng đỉnh đã nâng | gable 2; skillion **0** |
-| Barge flashing | mặt **100 mm**, dày 3 mm; chạy từ chỗ ridge cap dừng tới **5 mm trước tang gutter** | gable **4**, skillion **3** (2 dốc + 1 mép cao) — đúng `KNOWN-DEVIATIONS` dòng 58 |
+| Barge flashing | **hai hộp mỗi mép dốc**: nắp mặt **100 mm** dày 3 mm trên mái + **chân** cao **110 mm** thò dưới mái (12.6e); nắp dừng 1 mm trong mặt ngoài máng, chân dừng ở mặt sau máng | gable **4** (4 nắp + 4 chân), skillion **3** (2 dốc + 1 mép cao, 2 chân) — đúng `KNOWN-DEVIATIONS` dòng 58 |
 
 Base trim và corner trim là **tường**, nên vẫn còn khi tắt mái (`showRoof: false`); barge và ridge là
 **trim mép mái**, đi theo mái. Base trim **không có trong BOM**: desktop chỉ có
@@ -1345,6 +1345,30 @@ không có ngoại lệ.
 nên `track-top` −125 (double −245), `track-bottom` −72, cánh −99 / −159. Số này **chốt trong test** để
 lần sau ai đổi cũng thấy.
 
+### 12.6e Sửa 3D theo brief 30/11 — gân tôn, bỏ mái chìa, máng hộp, ống thẳng, bệ bê tông, cửa sổ
+
+Nguồn: `docs/plans/2026-11-30-3d-fix-brief.md` và ảnh mẫu
+`docs/plans/2026-11-30-3d-gutter-ref.png`. Chỉ hình vẽ 3D đổi; **BOM, giá, kích thước, màu, UI, 2D và
+PDF không đổi** — chứng minh bằng `scripts/golden.ts` trước/sau, diff rỗng.
+
+| # | Trước | Nay | Số đo / nguồn |
+|---|---|---|---|
+| 1 | 1 vệt / 762 mm (762 là **cover**, không phải bước gân); mái không có texture | `sheetRibProfile(profile)` → `{ pitchMm, ribWidthMm }`; texture tường `1/pitch`, texture mái riêng chạy theo chiều dốc | Corro 76,2 · TL-5 152,4 · Lo-Rib 204,25 · Trimdek 190,5; **cover** từ price book `sheeting_cover.sheet_cover` (0,762 / 0,817 m), **số gân** của nhà sản xuất — *chưa kiểm với sách giá* |
+| 3 | `EAVE = 300` cả 4 phía | `EAVE_SIDE = 105` (mép tôn cách mặt ngoài máng 12 mm), `EAVE_GABLE = 3` (đúng mặt ngoài barge); barge có chân 110 mm | sách giá chỉ cộng `roofEndAllowance = 80` mm (`rules.ts:97`), không có dòng mái chìa |
+| 2 | máng trụ r = 85, dài `length + 600`, có đoạn nối ngang | hộp **115 × 100** (`115 Quad`), mặt sau cách tôn 2 mm, dài bằng mái | `gutter.gutter_size` |
+| 2 | ống tròn Ø96 ở xa tường, có offset + shoe | ống **thẳng đứng**, mặt sau cách tôn 2 mm, miệng lọt vào máng 10 mm, chân `y = 0`; `PVC` Ø90 / còn lại `100×75` | `downpipe.downpipe_size`: `90mm RND`, `100x75` (NSW), `100x50` (SA — vẽ như 100×75) |
+| 5 | sàn 50 mm đúng diện tích; base trim đỏ 75 mm | part `slab` 100 mm, rộng hơn tường 100 mm mỗi phía, mặt trên `y = 0`; base trim **tắt** | khách chốt 30/11 |
+| 4 | khung 90 mm, viền 45 mm `barge`, kính 48 %, đố khi > 900 | khung **40**, viền **30** màu khung, kính **84 %**, đố khi **≥ 900**, 2 ray + 2 ô lệch 15 mm | brief mục 4 |
+
+Chống z-fighting đã áp cho mọi mảnh mới: máng lùi 2 mm khỏi tôn, nắp barge lùi 1 mm vào trong mép và
+1 mm so với máng, chân barge lấp 1 mm vào tường đầu hồi, ống barge dừng 1 mm trước mặt máng, kính và ray
+lùi sau viền. Bệ nằm **dưới** `y = 0` nên không che cửa nào.
+
+**Kiểm:** `@sq/core` 1244 test + 17 test mới (`sheetProfile`), `structure3d`/`openings3d` 126 test;
+`pnpm typecheck` 14/14; `golden.ts` diff rỗng; ảnh A–G trước/sau ở
+`qa/3d-2026-11-30/{before,after}/`; ảnh thêm cho skillion / carport / 3 × 3 m ở
+`qa/3d-2026-11-30/checks/`; camera đứng yên **0 pixel đổi** giữa hai khung (không nhấp nháy).
+
 ### Cửa — mỗi loại một bộ phần cứng
 
 | Loại | Mảnh |
@@ -1352,7 +1376,7 @@ lần sau ai đổi cũng thấy.
 | `roller_door` | viền 3 cạnh 45 mm (`barge`, không ngưỡng) + curtain + gờ slat 150 mm + 2 ray (45 mm) + thanh đáy + tang cuốn Ø300 + 2 bracket + 2 lò xo — tất cả ở mặt trong của lỗ |
 | `pa_door` | viền 4 cạnh 45 mm (`barge`) + ngưỡng cao bằng 3 cạnh kia + cánh mở 22° (`paDoor`) + tay nắm + 3 bản lề; cánh lật theo `hinge` |
 | `sliding_door` | 1–2 cánh (theo `leaves`), mỗi cánh 4 thanh + panel; ray 1 hoặc 2 lớp (60/120 mm), dài đúng khoảng cánh chiếm |
-| `window` | viền 4 thanh 45 mm (`barge`) + khung 4 thanh (`window`, lùi sau viền) + đố giữa khi rộng > 900 + kính lùi |
+| `window` | viền 4 thanh **30 mm** màu **khung** (`WINDOW_TRIM_USES_FRAME_COLOUR`) + khung 4 thanh **40 mm** (`window`) + đố giữa khi rộng **≥ 900** + 2 thanh ray + 2 ô kính lệch 15 mm; kính **84 %** mỗi chiều ở cửa 900 × 900 |
 | `opening` | không có gì — tường khoét, không lắp |
 
 ### Vỏ nhà
@@ -1360,8 +1384,13 @@ lần sau ai đổi cũng thấy.
 - **Mái**: 2 slope đúng pitch + ridge cap hai cánh (chỉ gable; skillion 1 slope, không ridge).
 - **Đầu hồi**: tam giác kín ở hai đầu khi nhà có tường đầu hồi; **bỏ** nếu đầu đó đã có option
   `gable_infill` để không vẽ đôi. Carport không có tường đầu hồi nên không đóng.
-- **Máng xối + ống thoát**: luôn có (BOM luôn tính), đặt ngoài tường dưới eave.
-- **Trim chân/góc tường**: base + corner, theo bảng ở 12.6d; ở lại khi tắt mái.
+- **Máng xối + ống thoát**: luôn có (BOM luôn tính). Máng là **hộp `115 Quad`** 115 × 100, mặt sau
+  cách tôn tường 2 mm, mặt trên dưới mặt tôn 2 mm tại mặt ngoài máng (12.6e). Ống **thẳng đứng**, miệng
+  lọt vào thân máng ≥ 10 mm, chân ở `y = 0` — không cút, không đoạn nối, không shoe; hình theo
+  `downpipeType` (`PVC` Ø90, còn lại `100×75`).
+- **Bệ bê tông + trim tường**: sàn là part `slab` trong core, rộng hơn tường 100 mm mỗi phía, dày
+  100 mm, mặt trên `y = 0`. Base trim đỏ **đã tắt** (`SHOW_BASE_TRIM = false`, 30/11); corner trim vẫn
+  còn. Slab và corner ở lại khi tắt mái.
 - **Khung**: cột + bản mã ở mỗi grid line, rìa theo pitch.
 - **Purlin / girt**: chỉ vẽ **sau khi evaluate**, đọc `frameLayout` từ `EvaluationView`
   (`purlinRows`, `purlinSpanMm`, `girtRows`, `girtSpanMm`) — đó là số của sách giá, không đoán.
@@ -1371,8 +1400,12 @@ lần sau ai đổi cũng thấy.
 
 `Render3D` dùng `ACESFilmicToneMapping` (exposure 1.05) + `StudioEnvironment` (PMREM từ
 `RoomEnvironment` có sẵn của three — **không tải HDR**), key light có bóng + fill light.
-Tường dùng texture gân **sinh bằng canvas** (`useSheetingTexture`), 1 gân / 762 mm đúng cover tôn.
-Mái **đục** — bỏ lớp 60 % trong suốt cũ; muốn nhìn vào trong thì dùng nút **Roof**.
+Tường dùng texture gân **sinh bằng canvas** (`useSheetingTexture`), **1 gân mỗi bước sóng của profile
+đang chọn** — `sheetRibProfile`: Corro 76,2 · TL-5 152,4 · Lo-Rib 204,25 · Trimdek 190,5 mm; profile lạ
+lấy Trimdek (`docs/KNOWN-DEVIATIONS.md` dòng 74). Mái có texture **riêng**: gân chạy **theo chiều dốc**,
+lặp `1/pitch` theo chiều dài nhà; `Shed3D` chọn texture theo `part.kind.startsWith('roof-')`. Tương
+phản ±26 % (trước là ±10 %, không nhìn ra). Mái **đục** — bỏ lớp 60 % trong suốt cũ; muốn nhìn vào
+trong thì dùng nút **Roof**.
 
 ### Toggle Roof
 

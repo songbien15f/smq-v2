@@ -27,7 +27,21 @@ function geometryFor(part: OpeningPart) {
   return <boxGeometry args={part.size ?? [10, 10, 10]} />;
 }
 
-export function PartMesh({ part, castShadow = true }: { part: OpeningPart; castShadow?: boolean }) {
+export function PartMesh({
+  part,
+  castShadow = true,
+  sheetTexture,
+}: {
+  part: OpeningPart;
+  castShadow?: boolean;
+  /**
+   * The rib texture for this part, when it is sheeting.
+   *
+   * A wall's texture repeats in millimetres and a roof's in whole faces, so the two cannot be the same
+   * object; the caller knows which part is which from its `kind`.
+   */
+  sheetTexture?: THREE.Texture;
+}) {
   const glass = part.finish === 'glass';
   const metal = part.finish === 'metal';
   const sheet = part.finish === 'sheet';
@@ -64,10 +78,14 @@ export function PartMesh({ part, castShadow = true }: { part: OpeningPart; castS
       {geometryFor(part)}
       <meshStandardMaterial
         color={part.color}
+        map={sheet ? sheetTexture : undefined}
+        // The map doubles as a bump: a rib is a ridge, and the light has to catch its edge.
+        bumpMap={sheet ? sheetTexture : undefined}
+        bumpScale={sheet && sheetTexture !== undefined ? 0.6 : 0}
         // A roof panel is a sheet of steel: keep the light metalness, and let the outline do the
         // separating rather than bending the paint's brightness.
-        metalness={metal ? 0.85 : glass ? 0.05 : sheet ? 0.5 : 0.35}
-        roughness={metal ? 0.26 : glass ? 0.04 : sheet ? 0.42 : 0.5}
+        metalness={metal ? 0.85 : glass ? 0.05 : sheet ? 0.5 : part.finish === 'concrete' ? 0.02 : 0.35}
+        roughness={metal ? 0.26 : glass ? 0.04 : sheet ? 0.42 : part.finish === 'concrete' ? 0.95 : 0.5}
         envMapIntensity={metal ? 1.4 : sheet ? 1.2 : 1}
         transparent={glass}
         opacity={part.opacity ?? 1}
@@ -125,6 +143,6 @@ export function isTriangle(part: OpeningPart): boolean {
 }
 
 /** Draw any part: a triangle gets its prism, everything else its own shape. */
-export function AnyPart({ part }: { part: OpeningPart }) {
-  return isTriangle(part) ? <TrianglePart part={part} /> : <PartMesh part={part} />;
+export function AnyPart({ part, sheetTexture }: { part: OpeningPart; sheetTexture?: THREE.Texture }) {
+  return isTriangle(part) ? <TrianglePart part={part} /> : <PartMesh part={part} sheetTexture={sheetTexture} />;
 }

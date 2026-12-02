@@ -44,7 +44,7 @@ import { WALL_DEPTH } from './structure3d';
 export type Vec3 = [number, number, number];
 
 /** How a part is shaded; a renderer maps each finish to one material recipe. */
-export type PartFinish = 'sheet' | 'door' | 'trim' | 'metal' | 'glass';
+export type PartFinish = 'sheet' | 'door' | 'trim' | 'metal' | 'glass' | 'concrete';
 
 /** One piece of hardware. */
 export interface OpeningPart {
@@ -131,8 +131,44 @@ export const OPENING_CLEARANCE = 1.5;
 export const OPENING_STACK_GAP = 2;
 /** PA door section, mm — the desktop's `PADOOR_COLUMN_THICK` is 30; the ring's 45 reads at 20 m. */
 export const PA_FRAME = OPENING_TRIM_FACE;
-/** Window frame section, mm. Twice `WINDOW_INSET`, so a frame matches the 2D inset. */
-export const WINDOW_FRAME = WINDOW_INSET * 2;
+/**
+ * Window frame section, mm — 40, down from 90 on 2026-11-30.
+ *
+ * At 90 mm a side plus the 45 mm trim ring, a 900 x 900 window had 624 mm of glass each way: 48 % of
+ * the area, which read as a porthole (the client: "kính cửa sổ nhỏ"). 40 mm is a commercial aluminium
+ * section and leaves 754 mm of glass — 84 %.
+ *
+ * `WINDOW_INSET` stays as it is: the **2D** symbol's inset is a drawing convention of its own
+ * (`plan.ts`), and a symbol is not a section.
+ */
+export const WINDOW_FRAME = 40;
+/**
+ * Face width of a window's trim ring, mm.
+ *
+ * Narrower than the 45 mm `OPENING_TRIM_FACE` that a PA door keeps: with a 40 mm frame a 45 mm ring
+ * would cover more of the glass than the frame does, and the ring is a flashing, not a second frame.
+ */
+export const WINDOW_TRIM_FACE = 30;
+/**
+ * Whether a window's trim ring takes the window frame's colour.
+ *
+ * **True since 2026-11-30, awaiting the client's word** (`docs/hoi-khach/2026-11-26-3d-trim.md`, Q1:
+ * he said the trim was on the top only and the bottom was missing, and a red ring round a Monument
+ * frame reads as a mistake until he says otherwise). Flip this one constant to `false` to put the ring
+ * back in `colors.barge`.
+ */
+export const WINDOW_TRIM_USES_FRAME_COLOUR = true;
+/**
+ * Width of the centre mullion on a wide window, mm.
+ *
+ * 30 mm, not the 46 the frame drew before, because the brief's own acceptance is "glass ≥ 80 % each
+ * way" and the mullion is subtracted from the glazing: at 900 mm wide, a 50 mm mullion left 78.2 %.
+ */
+export const WINDOW_MULLION = 30;
+/** How far the two sliding panes of a wide window are offset from each other, mm. */
+export const WINDOW_PANE_OFFSET = 15;
+/** Section of the two rails that say "sliding window" at the top and bottom of a wide one, mm. */
+export const WINDOW_RAIL = 18;
 /** How far a PA door leaf stands open, radians. */
 export const PA_OPEN_ANGLE = (22 * Math.PI) / 180;
 /** Thickness of a PA door's leaf, mm. */
@@ -569,26 +605,32 @@ export function slidingDoorParts(opening: Opening, u: number, colors: ShedColors
 /* ------------------------------------------------------------------ window */
 
 /**
- * Window: a four-sided trim ring, a set-back frame, glass, and one mullion above 900 mm.
+ * Window: a four-sided trim ring, a thin frame, glass, and — from 900 mm wide — a centre mullion and
+ * two sliding panes.
  *
  * ## Flush with the sheeting
  *
- * Every part lies in `z ∈ [0, …]`. The ring is the outermost thing the visitor sees, its front face
- * on the sheeting plane; the frame sits behind it inside the hole; the glass sits behind the frame.
- * Nothing stands off the wall — the client's "phải bằng mặt ngoài".
+ * Every part lies in `z ∈ [0, …]`. The ring is the outermost thing the visitor sees, its front face on
+ * the sheeting plane; the frame sits behind it inside the hole; the glass sits behind the frame. Nothing
+ * stands off the wall — the client's "phải bằng mặt ngoài".
  *
- * ## Why four separate frame bars
+ * ## The glass is the window
  *
- * A single box larger than the hole reads as a solid rectangle — which is what the editor drew for a
- * while — because nothing is left open for glass. The bars of the ring and the frame are each sized to
- * their own edge, and the jambs stop short of the head and sill bars, so no two front faces share a
- * plane.
+ * A 900 x 900 window carries 754 mm of glass each way (84 %): a `WINDOW_FRAME` of 40 mm and a
+ * `WINDOW_TRIM_FACE` of 30 mm, instead of the 90 + 45 that left 48 %. The glass is brought out to
+ * `OPENING_TRIM_DEPTH + 10` so the reveal behind it reads shallow rather than a tunnel.
+ *
+ * ## From 900 mm wide it reads as a sliding window
+ *
+ * Two panes offset `WINDOW_PANE_OFFSET` in depth, a 50 mm mullion between them, and two thin rails at
+ * the head and the sill — which is what tells a person at 20 m that a 1 800 mm window opens, without
+ * drawing a frame around a frame. The mullion threshold was `w > 900`, so a 900 mm window had none.
  *
  * ## Colours
  *
- * The **ring** is `colors.barge`, the same trim colour as the ridge, the barge and the base. The
- * window's own frame inside it stays `colors.window` — the book prices a window frame separately from
- * the flashing, and one colour for every piece of trim is what the client asked for.
+ * The **frame** is `colors.window`. The **ring** is that same colour while
+ * `WINDOW_TRIM_USES_FRAME_COLOUR` is true (the default since 2026-11-30), and `colors.barge` when it is
+ * false — the one constant to flip if the client wants the red ring back.
  */
 export function windowParts(opening: Opening, u: number, colors: ShedColors): OpeningPart[] {
   const w = opening.width;
@@ -600,8 +642,9 @@ export function windowParts(opening: Opening, u: number, colors: ShedColors): Op
    * Depths, measured from the sheeting plane and growing inward.
    *
    *   ring       z ∈ [0, 25]          front face on the sheeting plane
+   *   rails      z ∈ [26, 34]         in front of the glass, inside the ring's depth
    *   frame      z ∈ [27, 87]         behind the ring, still inside the 90 mm hole depth
-   *   glass      z ∈ [70, 80]         inside the frame, visible through it
+   *   glass      z ∈ [30, 40] at 35   brought out to `OPENING_TRIM_DEPTH + 10`
    *
    * The hole is `WINDOW_DEPTH` (90 mm) deep, so the frame's back face lands 3 mm inside the reveal —
    * never on it. The 2 mm between ring and frame is `OPENING_STACK_GAP`.
@@ -609,27 +652,44 @@ export function windowParts(opening: Opening, u: number, colors: ShedColors): Op
   const frameDepth = 60;
   const frameFront = OPENING_TRIM_DEPTH + OPENING_STACK_GAP;
   const frameZ = frameFront + frameDepth / 2;
+  const glassZ = OPENING_TRIM_DEPTH + 10;
+  const railZ = glassZ - 5;
 
   /*
    * The frame sits inside the ring's opening, a clearance in from it, so no frame face shares a plane
    * with a ring face either.
    */
   const clearance = OPENING_CLEARANCE;
-  const frameInset = clearance + OPENING_TRIM_FACE + clearance;
+  const frameInset = clearance + WINDOW_TRIM_FACE + clearance;
   const frameW = w - frameInset * 2;
   const frameH = h - frameInset * 2;
   const fx = u + frameInset;
   const fy = sill + frameInset;
 
-  parts.push({
-    kind: 'glass',
+  const glassW = Math.max(0, frameW - WINDOW_FRAME * 2);
+  const glassH = Math.max(0, frameH - WINDOW_FRAME * 2);
+  const tallEnough = w >= 900;
+
+  const glass = (kind: string, centreX: number, width: number, z: number): OpeningPart => ({
+    kind,
     shape: 'box',
-    position: [u + w / 2, sill + h / 2, 75],
-    size: [Math.max(0, frameW - WINDOW_FRAME * 2), Math.max(0, frameH - WINDOW_FRAME * 2), 10],
+    position: [centreX, sill + h / 2, z],
+    size: [width, glassH, 10],
     color: GLASS_COLOR,
     finish: 'glass',
     opacity: 0.34,
   });
+
+  if (tallEnough) {
+    // Two panes, one behind the other: the offset is what a sliding window's meeting stile looks like.
+    const paneW = Math.max(0, (glassW - WINDOW_MULLION) / 2);
+    parts.push(
+      glass('glass-left', fx + WINDOW_FRAME + paneW / 2, paneW, glassZ),
+      glass('glass-right', fx + frameW - WINDOW_FRAME - paneW / 2, paneW, glassZ + WINDOW_PANE_OFFSET),
+    );
+  } else {
+    parts.push(glass('glass', u + w / 2, glassW, glassZ));
+  }
 
   parts.push(
     box('frame-left', [fx + WINDOW_FRAME / 2, sill + h / 2, frameZ], [WINDOW_FRAME, frameH, frameDepth], colors.window, 'trim'),
@@ -638,10 +698,16 @@ export function windowParts(opening: Opening, u: number, colors: ShedColors): Op
     box('frame-sill', [fx + frameW / 2, fy + WINDOW_FRAME / 2, frameZ], [frameW, WINDOW_FRAME, frameDepth], colors.window, 'trim'),
   );
 
-  // One centre mullion on a wide window, as the desktop's `Window3D` draws.
-  if (w > 900) {
+  /*
+   * A wide window also gets the two rails and the mullion. They sit **in front of** the glass, inside
+   * the ring's depth, so they read as the sash's own members rather than as a frame round a frame.
+   */
+  if (tallEnough) {
+    const sashHeight = Math.max(0, frameH - WINDOW_FRAME * 2);
     parts.push(
-      box('mullion', [u + w / 2, sill + h / 2, frameZ], [46, Math.max(0, frameH - WINDOW_FRAME * 2), frameDepth], colors.window, 'trim'),
+      box('window-rail-head', [fx + frameW / 2, fy + frameH - WINDOW_FRAME - WINDOW_RAIL / 2, railZ], [glassW, WINDOW_RAIL, 8], colors.window, 'trim'),
+      box('window-rail-sill', [fx + frameW / 2, fy + WINDOW_FRAME + WINDOW_RAIL / 2, railZ], [glassW, WINDOW_RAIL, 8], colors.window, 'trim'),
+      box('mullion', [u + w / 2, sill + h / 2, frameZ], [WINDOW_MULLION, sashHeight, frameDepth], colors.window, 'trim'),
     );
   }
 
@@ -649,7 +715,8 @@ export function windowParts(opening: Opening, u: number, colors: ShedColors): Op
    * The trim ring is the last thing pushed so a renderer that draws in order puts it in front of the
    * frame, and so does a reader of the part list.
    */
-  parts.push(...trimRing(u, sill, w, h, colors.barge, OPENING_TRIM_FACE, OPENING_TRIM_DEPTH));
+  const ringColour = WINDOW_TRIM_USES_FRAME_COLOUR ? colors.window : colors.barge;
+  parts.push(...trimRing(u, sill, w, h, ringColour, WINDOW_TRIM_FACE, OPENING_TRIM_DEPTH));
 
   return parts;
 }

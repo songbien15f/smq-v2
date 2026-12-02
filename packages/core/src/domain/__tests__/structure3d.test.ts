@@ -3,14 +3,24 @@ import { TEST_SHED } from '../defaults';
 import type { DimensionedShed, Opening } from '../types';
 import { buildWallGeometries } from '../walls';
 import {
-  BASE_TRIM_HEIGHT,
+  BARGE_DROP,
   BARGE_FACE,
   bargeParts,
+  BASE_TRIM_HEIGHT,
   baseTrimParts,
   cornerTrimParts,
-  EAVE,
+  DOWNPIPE_GAP,
+  DOWNPIPE_INTO_GUTTER,
+  DOWNPIPE_PVC_DIAMETER,
+  DOWNPIPE_STEEL_DEPTH,
+  DOWNPIPE_STEEL_WIDTH,
+  EAVE_GABLE,
+  EAVE_SIDE,
   frameParts,
   gableEndParts,
+  GUTTER_BACK_GAP,
+  GUTTER_HEIGHT,
+  GUTTER_WIDTH,
   gutterParts,
   hasEndWalls,
   hasRidge,
@@ -18,6 +28,11 @@ import {
   RIDGE_CAP_WING,
   roofGeometry,
   roofParts,
+  SHOW_BASE_TRIM,
+  SLAB_COLOR,
+  SLAB_LIP,
+  SLAB_THICK,
+  slabParts,
   structureParts,
   wallHasCladding,
 } from '../structure3d';
@@ -95,14 +110,31 @@ describe('ridge', () => {
 });
 
 describe('barge flashing', () => {
+  /** Caps lie on the roof; legs are the face that hangs below it. */
+  const caps = <T extends { kind: string }>(parts: T[]): T[] =>
+    parts.filter((part) => !part.kind.includes('-leg-'));
+  const legs = <T extends { kind: string }>(parts: T[]): T[] =>
+    parts.filter((part) => part.kind.includes('-leg-'));
+
   it('runs four raking pieces on a gable, matching the bill', () => {
     // `docs/KNOWN-DEVIATIONS.md` row 58: four sloped pieces on a gable (`TopHatQuote.cs:1861`).
     const parts = bargeParts(shed(), roofGeometry(shed()));
-    expect(parts).toHaveLength(4);
-    for (const part of parts) {
+    expect(caps(parts)).toHaveLength(4);
+    for (const part of caps(parts)) {
       expect(part.kind.startsWith('barge-'), part.kind).toBe(true);
       expect(part.size?.[2]).toBe(BARGE_FACE);
       expect(part.color).toBe(shed().colors.barge);
+    }
+  });
+
+  it('hangs a face below every raking edge, so the roof edge is not a floating sheet', () => {
+    // The brief asks for a visible face of at least 100 mm: the cap alone left a 40 mm sheet in air.
+    const parts = bargeParts(shed(), roofGeometry(shed()));
+    expect(legs(parts)).toHaveLength(4);
+    for (const leg of legs(parts)) {
+      expect(leg.size?.[1], leg.kind).toBe(BARGE_DROP);
+      expect(BARGE_DROP).toBeGreaterThanOrEqual(100);
+      expect(leg.color).toBe(shed().colors.barge);
     }
   });
 
@@ -110,42 +142,80 @@ describe('barge flashing', () => {
     // Two raking ends (`SkillionBuildingQuote.cs:1414`) plus the high eave (`SubMaterial.cs:844-850`).
     const skillion = shed({ structureType: 'skillion' });
     const parts = bargeParts(skillion, roofGeometry(skillion));
-    expect(parts.filter((part) => part.kind.startsWith('barge-raking-'))).toHaveLength(2);
+    expect(parts.filter((part) => part.kind.startsWith('barge-raking-leg-'))).toHaveLength(2);
+    expect(parts.filter((part) => part.kind.startsWith('barge-raking-') && !part.kind.includes('-leg-'))).toHaveLength(2);
     expect(parts.filter((part) => part.kind === 'barge-high-eave')).toHaveLength(1);
-    expect(parts).toHaveLength(3);
+    expect(caps(parts)).toHaveLength(3);
   });
 
   it('sits at the roof edge, not at the wall line', () => {
-    // The sheet runs out over the end wall by `EAVE`; a barge at z = 0 would be 300 mm inboard.
+    /*
+     * The sheet no longer runs out past the end wall: the raking edge is one flashing thickness out
+     * (`EAVE_GABLE`), and the barge starts a lap inside that so no two faces coincide.
+     */
     const s = shed();
     const parts = bargeParts(s, roofGeometry(s));
-    const zs = parts.map((part) => part.position[2]);
-    expect(Math.min(...zs)).toBeCloseTo(-EAVE, 6);
-    expect(Math.max(...zs)).toBeCloseTo(s.length + EAVE, 6);
+    const zs = caps(parts).map((part) => part.position[2]);
+    expect(Math.min(...zs)).toBeGreaterThanOrEqual(-EAVE_GABLE);
+    expect(Math.max(...zs)).toBeLessThanOrEqual(s.length + EAVE_GABLE);
+    for (const leg of legs(parts)) {
+      // A leg laps `BARGE_LAP` into the end wall at its inner face and starts one inboard of the roof
+      // edge at its outer one, at whichever end it belongs to.
+      const z0 = leg.position[2] - (leg.size?.[2] ?? 0) / 2;
+      const z1 = leg.position[2] + (leg.size?.[2] ?? 0) / 2;
+      if (leg.kind.endsWith('-front')) {
+        expect(z0).toBeGreaterThanOrEqual(-EAVE_GABLE);
+        expect(z1).toBeLessThanOrEqual(1);
+      } else {
+        expect(z0).toBeGreaterThanOrEqual(s.length - 1);
+        expect(z1).toBeLessThanOrEqual(s.length + EAVE_GABLE);
+      }
+    }
   });
 
   it('stops short of the gutter rather than drawing through it', () => {
     /*
-     * The first version ran the raking piece to the sheet's outer edge downhill, which is inside the
-     * gutter's barrel: measured, the low end at x = −304, y = 2 968 against a barrel spanning
-     * x −315…−145, y 2 842…3 012. The low end now sits **20 mm clear** of the barrel (measured on the
-     * 6 × 6 m gable at 10°: low end (−150, 2 995), barrel centre (−230, 2 927), radius 85).
+     * The gutter is a box now, so the check is an overlap rather than a distance to a barrel: no barge
+     * may share a volume with it. The cap stops 1 mm inside the gutter's outer face, the leg 1 mm short
+     * of its back face — a shared face flickers, which is why they are a millimetre apart.
      */
     const s = shed();
     const roof = roofGeometry(s);
     const gutters = gutterParts(s, roof).filter((part) => part.kind.startsWith('gutter-'));
+    const boxes = gutters.map((gutter) => {
+      const [w, h, d] = gutter.size ?? [0, 0, 0];
+      const [gx, gy, gz] = gutter.position;
+      return { x0: gx - w / 2, x1: gx + w / 2, y0: gy - h / 2, y1: gy + h / 2, z0: gz - d / 2, z1: gz + d / 2 };
+    });
+    /*
+     * A barge is a long, thin, **sloped** box, so its axis-aligned bounding box covers half the roof
+     * and says nothing. What matters is its **low end** — the only place it can reach the gutter — so
+     * each part is reduced to the two corners of its low end and tested against the gutter's box.
+     */
+    const EPS = 0.5;
     for (const part of bargeParts(s, roof)) {
-      const [len] = part.size ?? [0, 0, 0];
+      const [len, height] = part.size ?? [0, 0, 0];
+      const [x, y] = part.position;
       const a = part.rotation?.[2] ?? 0;
-      const ends = [
-        [part.position[0] - (len / 2) * Math.cos(a), part.position[1] - (len / 2) * Math.sin(a)],
-        [part.position[0] + (len / 2) * Math.cos(a), part.position[1] + (len / 2) * Math.sin(a)],
-      ];
-      const low = ends.reduce((m, e) => (e[1] < m[1] ? e : m));
-      for (const gutter of gutters) {
-        const clearance =
-          Math.hypot(low[0] - gutter.position[0], low[1] - gutter.position[1]) - (gutter.radius ?? 0);
-        expect(clearance, `${part.kind} vs ${gutter.kind}`).toBeGreaterThan(0);
+      /*
+       * The four corners of the part's cross-section at each end. The downhill end is the one whose
+       * centre is lower; both its corners are what can reach the gutter.
+       */
+      const endCentres = [-1, 1].map((sign) => {
+        const lx = (sign * len) / 2;
+        return [x + lx * Math.cos(a), y + lx * Math.sin(a)] as const;
+      });
+      const lowEnd = endCentres[0][1] <= endCentres[1][1] ? endCentres[0] : endCentres[1];
+      const corners = [-1, 1].map((sign) => {
+        const ly = (sign * height) / 2;
+        return [lowEnd[0] - ly * Math.sin(a), lowEnd[1] + ly * Math.cos(a)] as const;
+      });
+      for (const box of boxes) {
+        for (const [cx, cy] of corners) {
+          const inside =
+            cx > box.x0 + EPS && cx < box.x1 - EPS && cy > box.y0 + EPS && cy < box.y1 - EPS;
+          expect(inside, `${part.kind} low end is inside the gutter`).toBe(false);
+        }
       }
     }
   });
@@ -171,15 +241,21 @@ describe('barge flashing', () => {
 });
 
 describe('base trim', () => {
+  it("is off in the 3-D view by default, by the client's decision of 2026-11-30", () => {
+    // Replaced by the concrete plinth (`slabParts`); the code is kept for a later decision.
+    expect(SHOW_BASE_TRIM).toBe(false);
+    expect(baseTrimParts(shed())).toEqual([]);
+  });
+
   it('runs along all four walls of a closed shed', () => {
-    const kinds = baseTrimParts(shed()).map((part) => part.kind);
+    const kinds = baseTrimParts(shed(), true).map((part) => part.kind);
     expect(kinds).toEqual(
       expect.arrayContaining(['base-trim-front', 'base-trim-back', 'base-trim-left', 'base-trim-right']),
     );
   });
 
   it('stands 75 mm high and a few millimetres proud of the sheeting', () => {
-    const part = baseTrimParts(shed()).find((p) => p.kind === 'base-trim-front')!;
+    const part = baseTrimParts(shed(), true).find((p) => p.kind === 'base-trim-front')!;
     expect(BASE_TRIM_HEIGHT).toBeGreaterThanOrEqual(50);
     expect(BASE_TRIM_HEIGHT).toBeLessThanOrEqual(75);
     expect(part.size?.[1]).toBe(BASE_TRIM_HEIGHT);
@@ -198,7 +274,7 @@ describe('base trim', () => {
       height: 3000,
       openings: [door('front', 1000, 3000)],
     });
-    const front = baseTrimParts(s).filter((part) => part.kind === 'base-trim-front');
+    const front = baseTrimParts(s, true).filter((part) => part.kind === 'base-trim-front');
     // A 6 m wall with a 3 m door at 1 m leaves two runs: 1 m and 2 m.
     expect(front).toHaveLength(2);
     const spans = front.map((part) => part.size?.[0] ?? 0).sort((a, b) => a - b);
@@ -215,11 +291,11 @@ describe('base trim', () => {
 
   it('leaves a wall with no cladding unclad: no trim at all', () => {
     const carport = shed({ structureType: 'gable_carport' });
-    expect(baseTrimParts(carport)).toEqual([]);
+    expect(baseTrimParts(carport, true)).toEqual([]);
     // And a wall opened by the building's own switch has none either.
     const openFront = shed({ endOpening: { left: true, right: false } });
     expect(wallHasCladding(openFront, 'front')).toBe(false);
-    expect(baseTrimParts(openFront).some((part) => part.kind === 'base-trim-front')).toBe(false);
+    expect(baseTrimParts(openFront, true).some((part) => part.kind === 'base-trim-front')).toBe(false);
   });
 
   it('keeps a window off the floor from cutting the run', () => {
@@ -235,7 +311,7 @@ describe('base trim', () => {
       swing: null,
       track: null,
     };
-    const front = baseTrimParts(shed({ openings: [window] })).filter((part) => part.kind === 'base-trim-front');
+    const front = baseTrimParts(shed({ openings: [window] }), true).filter((part) => part.kind === 'base-trim-front');
     expect(front).toHaveLength(1);
   });
 
@@ -307,7 +383,7 @@ describe('base trim', () => {
         const holeStart = Math.min(a, b);
         const holeEnd = Math.max(a, b);
 
-        const runs = baseTrimParts(shed({ openings: [door(side, OFF_CENTRE.offset, OFF_CENTRE.width)] }))
+        const runs = baseTrimParts(shed({ openings: [door(side, OFF_CENTRE.offset, OFF_CENTRE.width)] }), true)
           .filter((part) => part.kind === `base-trim-${side}`)
           .map((part) => extentOn(part, axis));
         // A door in the middle of the wall leaves a run on each side of it.
@@ -409,63 +485,130 @@ describe('gable ends', () => {
 });
 
 describe('gutters', () => {
-  it('runs one gutter along each eave with a downpipe at each end', () => {
+  const guttersOf = <T extends { kind: string }>(parts: T[]): T[] =>
+    parts.filter((part) => part.kind.startsWith('gutter-'));
+  const pipesOf = <T extends { kind: string }>(parts: T[]): T[] =>
+    parts.filter((part) => part.kind.startsWith('downpipe-'));
+
+  it("draws the book's 115 Quad as a rectangular box under each eave", () => {
     const s = shed();
-    const parts = gutterParts(s, roofGeometry(s));
-    expect(parts.filter((part) => part.kind.startsWith('gutter-'))).toHaveLength(2);
-    // The body only: each pipe also gains an offset piece and a shoe, which are checked below.
-    const bodies = parts.filter(
-      (part) => part.kind.startsWith('downpipe-') && !part.kind.startsWith('downpipe-offset') && !part.kind.startsWith('downpipe-shoe'),
-    );
-    expect(bodies).toHaveLength(4);
+    const gutters = guttersOf(gutterParts(s, roofGeometry(s)));
+    expect(gutters).toHaveLength(2);
+    for (const gutter of gutters) {
+      expect(gutter.shape).toBe('box');
+      expect(gutter.size?.[0]).toBe(GUTTER_WIDTH);
+      expect(gutter.size?.[1]).toBe(GUTTER_HEIGHT);
+      // Its back face hugs the sheeting plane, 2 mm off it — never on it. "Back" is measured from the
+      // wall on that side, not from x = 0: the right gutter sits at x ≈ span + 59.5.
+      const face = gutter.position[0] < 0 ? 0 : s.span;
+      const back = Math.abs(gutter.position[0] - face) - GUTTER_WIDTH / 2;
+      expect(Math.abs(back - GUTTER_BACK_GAP)).toBeLessThanOrEqual(0.001);
+      // It runs the roof's length, which ends at the barge's outer faces.
+      expect(gutter.size?.[2]).toBeCloseTo(s.length + EAVE_GABLE * 2, 6);
+    }
   });
 
-  it('holds the downpipe against the wall, feet on the ground, with an offset and a shoe', () => {
+  it('sits just under the roof plane, not under the wall top by a random amount', () => {
+    const s = shed();
+    const roof = roofGeometry(s);
+    const gutter = guttersOf(gutterParts(s, roof))[0]!;
+    const top = gutter.position[1] + GUTTER_HEIGHT / 2;
+    /*
+     * The roof's underside at the gutter's outer face, less the 2 mm gap. Measured there because the
+     * roof slopes down towards the gutter, so that is the lowest point of the sheet above it.
+     */
+    const pitch = (s.roofPitchDeg * Math.PI) / 180;
+    const outer = GUTTER_BACK_GAP + GUTTER_WIDTH;
+    const roofUnderside =
+      s.height - Math.tan(pitch) * outer - 40 / (2 * Math.cos(pitch));
+    expect(top).toBeCloseTo(roofUnderside - 2, 3);
+    expect(top).toBeGreaterThan(roofUnderside - 10);
+  });
+
+  it('drops a straight pipe at each end of each side, with no elbow and no shoe', () => {
     const s = shed();
     const parts = gutterParts(s, roofGeometry(s));
-    const bodies = parts.filter(
-      (part) => part.kind.startsWith('downpipe-') && !part.kind.startsWith('downpipe-offset') && !part.kind.startsWith('downpipe-shoe'),
-    );
-    expect(bodies).toHaveLength(4);
-
-    for (const body of bodies) {
-      const [x] = body.position;
-      const face = x < 0 ? 0 : s.span;
-      const radius = body.radius ?? 0;
-      // Centre one radius plus 10 mm off the face, so the pipe touches the sheeting without sinking in.
-      expect(Math.abs(Math.abs(x - face) - (radius + 10))).toBeLessThanOrEqual(1);
-      const bottom = body.position[1] - (body.height ?? 0) / 2;
-      expect(bottom).toBeGreaterThanOrEqual(-50);
-      expect(bottom).toBeLessThanOrEqual(0);
+    const pipes = pipesOf(parts);
+    expect(pipes).toHaveLength(4);
+    for (const pipe of pipes) {
+      // Straight down: an unrotated cylinder's axis is `y`, and nothing may lean it.
+      expect(pipe.rotation ?? [0, 0, 0]).toEqual([0, 0, 0]);
+      expect(parts.some((part) => part.kind.includes('offset') || part.kind.includes('shoe'))).toBe(false);
     }
+  });
 
-    const offsets = parts.filter((part) => part.kind.startsWith('downpipe-offset'));
-    const shoes = parts.filter((part) => part.kind.startsWith('downpipe-shoe'));
-    expect(offsets).toHaveLength(4);
-    expect(shoes).toHaveLength(4);
+  it('pins the pipe to the wall, its mouth inside the gutter and its foot on the slab', () => {
+    const s = shed();
+    const parts = gutterParts(s, roofGeometry(s));
+    const gutter = guttersOf(parts)[0]!;
+    const gutterBottom = gutter.position[1] - GUTTER_HEIGHT / 2;
+    for (const pipe of pipesOf(parts)) {
+      const bottom = pipe.position[1] - (pipe.height ?? 0) / 2;
+      const top = pipe.position[1] + (pipe.height ?? 0) / 2;
+      // The foot is the top of the slab, and nothing of a pipe reaches below it.
+      expect(bottom).toBeCloseTo(0, 6);
+      expect(top).toBeGreaterThanOrEqual(gutterBottom + DOWNPIPE_INTO_GUTTER);
+      // Back face `DOWNPIPE_GAP` off the sheeting, centre inside the gutter's width.
+      const [x] = pipe.position;
+      const face = pipe.kind.includes('-left-') ? 0 : s.span;
+      const half = pipe.radius ?? (pipe.size?.[0] ?? 0) / 2;
+      const gap = Math.abs(x - face) - half;
+      expect(Math.abs(gap - DOWNPIPE_GAP), pipe.kind).toBeLessThanOrEqual(0.001);
+      expect(Math.abs(x - face)).toBeGreaterThan(GUTTER_BACK_GAP);
+      expect(Math.abs(x - face)).toBeLessThan(GUTTER_BACK_GAP + GUTTER_WIDTH);
+    }
+  });
+
+  it("draws a steel pipe as the book's 100x75 box when the quote chose steel", () => {
+    const steel = shed({ downpipeType: 'STEEL' });
+    const pipes = pipesOf(gutterParts(steel, roofGeometry(steel)));
+    expect(pipes).toHaveLength(4);
+    for (const pipe of pipes) {
+      expect(pipe.shape).toBe('box');
+      expect(pipe.size?.[0]).toBe(DOWNPIPE_STEEL_WIDTH);
+      expect(pipe.size?.[2]).toBe(DOWNPIPE_STEEL_DEPTH);
+    }
+  });
+
+  it("draws PVC as the book's 90 mm round pipe by default", () => {
+    const pipes = pipesOf(gutterParts(shed(), roofGeometry(shed())));
+    for (const pipe of pipes) {
+      expect(pipe.shape).toBe('cylinder');
+      expect((pipe.radius ?? 0) * 2).toBe(DOWNPIPE_PVC_DIAMETER);
+    }
   });
 
   it('attaches a carport downpipe to the column, because a carport has no wall', () => {
     const carport = shed({ structureType: 'gable_carport' });
-    const bodies = gutterParts(carport, roofGeometry(carport)).filter(
-      (part) => part.kind.startsWith('downpipe-') && !part.kind.startsWith('downpipe-offset') && !part.kind.startsWith('downpipe-shoe'),
-    );
-    expect(bodies).toHaveLength(4);
-    for (const body of bodies) {
-      const [x] = body.position;
-      const radius = body.radius ?? 0;
+    const parts = gutterParts(carport, roofGeometry(carport));
+    expect(pipesOf(parts)).toHaveLength(4);
+    for (const pipe of pipesOf(parts)) {
+      const [x] = pipe.position;
       // The outermost solid is the column: its outside face is WALL_DEPTH in from the wall line.
-      const columnFace = x < 0 ? 50 : carport.span - 50;
-      expect(Math.abs(Math.abs(x - columnFace) - (radius + 10))).toBeLessThanOrEqual(1);
+      const columnFace = pipe.kind.includes('-left-') ? 50 : carport.span - 50;
+      const gap = Math.abs(x - columnFace) - (pipe.radius ?? 0);
+      expect(Math.abs(gap - DOWNPIPE_GAP), pipe.kind).toBeLessThanOrEqual(0.001);
     }
   });
+});
 
-  it('places the gutters outside the walls, under the eave overhang', () => {
+describe('slab', () => {
+  it('stands 100 mm proud of the wall on every side, top at floor level', () => {
     const s = shed();
-    const parts = gutterParts(s, roofGeometry(s));
-    const gutters = parts.filter((part) => part.kind.startsWith('gutter-'));
-    expect(gutters[0]?.position[0]).toBeLessThan(0);
-    expect(gutters[1]?.position[0]).toBeGreaterThan(s.span);
+    const [slab] = slabParts(s);
+    expect(slab?.kind).toBe('slab');
+    expect(slab?.size?.[0]).toBe(s.span + SLAB_LIP * 2);
+    expect(slab?.size?.[2]).toBe(s.length + SLAB_LIP * 2);
+    expect(slab?.size?.[1]).toBe(SLAB_THICK);
+    expect((slab?.position[1] ?? 0) + SLAB_THICK / 2).toBeCloseTo(0, 6);
+    expect(slab?.color).toBe(SLAB_COLOR);
+  });
+
+  it('is drawn with the shell, roof on or off', () => {
+    const withRoof = structureParts(shed(), { showRoof: true, frameRows: null }).map((part) => part.kind);
+    const without = structureParts(shed(), { showRoof: false, frameRows: null }).map((part) => part.kind);
+    expect(withRoof).toContain('slab');
+    expect(without).toContain('slab');
   });
 });
 
@@ -643,17 +786,46 @@ describe('structureParts', () => {
     const kinds = structureParts(shed(), { showRoof: false, frameRows: null }).map((p) => p.kind);
     expect(kinds).toContain('gable-end-front');
     expect(kinds).toContain('column');
-    expect(kinds).toContain('base-trim-front');
+    expect(kinds).toContain('slab');
     expect(kinds).toContain('corner-trim-left-front-x');
+    // The base flashing is switched off (2026-11-30), so it is not expected here either.
+    expect(kinds).not.toContain('base-trim-front');
   });
 
-  it('puts the eave overhang outside the walls on both sides', () => {
+  it('ends the roof just past the wall on both gutter sides, with no 300 mm overhang', () => {
     const s = shed();
     const roof = roofGeometry(s);
     // `slope` is the length *down the slope*, so the horizontal reach is its cosine — measuring
     // the slab by `slope / 2` would leave the eave short by the pitch's own projection.
     const reach = (roof.slope / 2) * Math.cos(roof.slopeAngle);
-    expect(roof.leftX - reach).toBeCloseTo(-EAVE, 6);
-    expect(roof.rightX + reach).toBeCloseTo(s.span + EAVE, 6);
+    expect(roof.leftX - reach).toBeCloseTo(-EAVE_SIDE, 6);
+    expect(roof.rightX + reach).toBeCloseTo(s.span + EAVE_SIDE, 6);
+    // The eave is inside the gutter's outer face, so the water falls in the gutter.
+    expect(EAVE_SIDE).toBeLessThan(GUTTER_BACK_GAP + GUTTER_WIDTH);
+    expect(EAVE_SIDE).toBeGreaterThan(GUTTER_BACK_GAP + GUTTER_WIDTH - 20);
+  });
+
+  it('ends the roof at the barge at each gable, so nothing hangs over the end wall', () => {
+    const s = shed();
+    const roof = roofGeometry(s);
+    expect(roof.depth).toBeCloseTo(s.length + EAVE_GABLE * 2, 6);
+    const slopes = structureParts(s, { showRoof: true, frameRows: null }).filter((part) =>
+      part.kind.startsWith('roof-'),
+    );
+    for (const part of slopes) {
+      const depth = part.size?.[2] ?? 0;
+      const z = part.position[2];
+      expect(z - depth / 2).toBeCloseTo(-EAVE_GABLE, 6);
+      expect(z + depth / 2).toBeCloseTo(s.length + EAVE_GABLE, 6);
+    }
+  });
+
+  it('keeps every pipe at or above the slab, so no foot hangs below the plinth', () => {
+    const s = shed();
+    for (const part of structureParts(s, { showRoof: true, frameRows: null })) {
+      if (!part.kind.startsWith('downpipe-')) continue;
+      const bottom = part.position[1] - (part.height ?? 0) / 2;
+      expect(bottom, part.kind).toBeGreaterThanOrEqual(0);
+    }
   });
 });
