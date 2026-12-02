@@ -64,10 +64,20 @@ export interface OpeningPart {
   /** Euler rotation in radians about the part's own centre. */
   rotation?: Vec3;
   /**
-   * For a triangular face (a gable end): base and rise, so a renderer builds a prism rather than a
-   * box. The box's `size` still describes the bounding volume, so a bounding-box reader works too.
+   * For a triangular face (a gable end, or a gusset plate): base and rise, so a renderer builds a
+   * prism rather than a box. The box's `size` still describes the bounding volume, so a
+   * bounding-box reader works too.
+   *
+   * `corner` says which corner of that box carries the right angle when `rightAngle` is true —
+   * `'br'` (the default), `'bl'`, `'tr'` or `'tl'`. A gusset hangs from the inside corner of a
+   * column and a rafter, and which box corner that is depends on which side of the portal it is.
    */
-  triangle?: { base: number; rise: number; rightAngle?: boolean };
+  triangle?: {
+    base: number;
+    rise: number;
+    rightAngle?: boolean;
+    corner?: 'bl' | 'br' | 'tl' | 'tr';
+  };
   /** Hex colour, from the shed's ten colour roles. */
   color: string;
   finish: PartFinish;

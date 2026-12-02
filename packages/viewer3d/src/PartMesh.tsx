@@ -117,11 +117,39 @@ export function TrianglePart({ part }: { part: OpeningPart }) {
         args={[
           (() => {
             const shape = new THREE.Shape();
-            shape.moveTo(-base / 2, -rise / 2);
-            shape.lineTo(base / 2, -rise / 2);
-            // A right-angled wedge (a skillion end) peaks over its high side, not the middle.
-            shape.lineTo(part.triangle?.rightAngle === true ? base / 2 : 0, rise / 2);
-            shape.lineTo(-base / 2, -rise / 2);
+            /*
+             * Every variant is wound counter-clockwise: an extrusion built the other way round draws
+             * its cap inside out.
+             *
+             *   br (default)  (-b/2,-r/2) → (b/2,-r/2)  → (b/2,r/2)
+             *   bl            (-b/2,-r/2) → (b/2,-r/2)  → (-b/2,r/2)
+             *   tr            (-b/2,-r/2) → (b/2,r/2)   → (-b/2,r/2)
+             *   tl            (b/2,-r/2)  → (b/2,r/2)   → (-b/2,r/2)
+             */
+            const hb = base / 2;
+            const hr = rise / 2;
+            if (part.triangle?.rightAngle === true) {
+              const corner = part.triangle.corner ?? 'br';
+              const points: [number, number][] =
+                corner === 'bl'
+                  ? [[-hb, -hr], [hb, -hr], [-hb, hr]]
+                  : corner === 'tr'
+                    ? [[-hb, -hr], [hb, hr], [-hb, hr]]
+                    : corner === 'tl'
+                      ? [[hb, -hr], [hb, hr], [-hb, hr]]
+                      : [[-hb, -hr], [hb, -hr], [hb, hr]];
+              shape.moveTo(points[0]![0], points[0]![1]);
+              shape.lineTo(points[1]![0], points[1]![1]);
+              shape.lineTo(points[2]![0], points[2]![1]);
+              shape.lineTo(points[0]![0], points[0]![1]);
+              return shape;
+            }
+            // A symmetric wedge (a gable end): apex over the middle — or over the high side of a
+            // skillion end, which is the right-angled case above.
+            shape.moveTo(-hb, -hr);
+            shape.lineTo(hb, -hr);
+            shape.lineTo(0, hr);
+            shape.lineTo(-hb, -hr);
             return shape;
           })(),
           { depth, bevelEnabled: false },

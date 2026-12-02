@@ -35,6 +35,7 @@
  */
 
 import type { ShedConfig, DimensionedShed } from '@/domain/types';
+import { infillPositions } from '@/domain/infill';
 
 /** One infill column, in plan millimetres along the gable end. */
 export interface InfillColumn {
@@ -69,46 +70,11 @@ export interface InfillGeometry {
 /**
  * Where the infill columns stand, in mm along the span.
  *
- * The desktop's `arrayInfillPosition(span, ewc, decrement)`:
- *
- * ```
- * step = (span − 2 × decrement) / (count + 1)
- * ```
- *
- * and then, counting inward from both corners, positions are added in mirrored
- * pairs until the pair meets at the middle — where a single column takes the ridge
- * rather than two overprinting each other. The `decrement` is half the frame's
- * depth, so the outermost columns clear the corner columns' flanges.
- *
- * **`span < 3000` gives no interior positions.** That is the desktop's own guard,
- * and the spec's R3 threshold says the same thing from the other side: a gable that
- * narrow is carried by its two corner columns.
+ * **Moved to `@sq/core/domain` on 2026-12-02** so the 3-D view and the bill read one copy: the
+ * domain module cannot call the price book, and the drawing must show the columns the quote paid for.
+ * Re-exported here, unchanged, so every existing caller and test keeps working.
  */
-export function infillPositions(span: number, count: number, decrement: number): number[] {
-  const positions: number[] = [];
-  if (!Number.isFinite(span) || span < 3000 || count <= 0) return positions;
-
-  const step = (span - 2 * decrement) / (count + 1);
-  let pairs = count;
-
-  for (let index = 1; index < count + 1; index++) {
-    if (index === pairs) {
-      // The pair has met: one column on the centreline, not two on top of each other.
-      positions.push(span / 2);
-    }
-    if (index !== count && index !== pairs && index <= pairs) {
-      positions.push(step * index + decrement);
-      positions.push(span - step * index - decrement);
-      pairs -= 1;
-    } else {
-      break;
-    }
-  }
-
-  // Whole millimetres, in plan order, with no duplicates: two positions rounding to
-  // the same millimetre would price one column and build one column.
-  return [...new Set(positions.map((value) => Math.round(value)))].sort((a, b) => a - b);
-}
+export { infillPositions } from '@/domain/infill';
 
 /**
  * How long an infill column is cut, mm.

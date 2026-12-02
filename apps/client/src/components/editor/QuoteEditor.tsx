@@ -1237,7 +1237,11 @@ export function QuoteEditor({ session, initial }: QuoteEditorProps) {
             table, so before an evaluation there are none to draw and the model shows the frame
             without them rather than inventing a spacing.
           */}
-          <PlanView interactive={step === 'options'} frameLayout={evaluation?.frameLayout ?? null} />
+          <PlanView
+            interactive={step === 'options'}
+            frameLayout={evaluation?.frameLayout ?? null}
+            members={evaluation?.members ?? null}
+          />
         </div>
 
         {/* ------------------------------------------------ right: the assistant */}

@@ -208,7 +208,18 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
           </p>
         ) : (
           <div className="g-stage-3d">
-            <ShedViewer config={config} showRoof={showRoof} resetView={resetView} />
+            <ShedViewer
+              config={config}
+              showRoof={showRoof}
+              resetView={resetView}
+              /*
+                The guest's own answer about knee braces is the only signal this page has: there is no
+                cut list here. "No knee brace – if possible" therefore draws the triangular brackets,
+                which is what the visitor asked for; the estimator can still install them, and the
+                bill does (`docs/KNOWN-DEVIATIONS.md`).
+              */
+              kneeBrace={design.building.kneeBrace === 'standard'}
+            />
           </div>
         )}
       </div>

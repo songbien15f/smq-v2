@@ -1369,6 +1369,34 @@ lùi sau viền. Bệ nằm **dưới** `y = 0` nên không che cửa nào.
 `qa/3d-2026-11-30/{before,after}/`; ảnh thêm cho skillion / carport / 3 × 3 m ở
 `qa/3d-2026-11-30/checks/`; camera đứng yên **0 pixel đổi** giữa hai khung (không nhấp nháy).
 
+### 12.6f Sửa 3D đợt 2 (02/12) — bệ đúng kích thước, khung lùi 100, knee brace/bát, mullion, giằng
+
+Nguồn: `docs/plans/2026-11-30-3d-fix-brief.md`, phần "Đợt 2 (02/12)", và ảnh ref-1…ref-4. Chỉ hình vẽ
+3D đổi; **BOM, giá, kích thước, màu, UI, 2D, PDF không đổi** — `scripts/golden.ts` trước/sau diff rỗng.
+
+| # | Trước | Nay | Số đo / nguồn |
+|---|---|---|---|
+| 6 | bệ rộng hơn nhà 100 mm mỗi phía (đợt 1); cột sát tôn | `slabParts` **đúng** `span × length`, mặt trên `y = 0`, dày `SLAB_THICK = 100`; mặt đất ở `y = −100`; cột lùi `FRAME_GAP = 100` sau **mặt trong** tôn (`FRAME_LINE = 150` từ mặt ngoài); kèo/purlin/girt/bát theo cột | khách chốt 02/12 (ref-1) |
+| 7 | không có knee brace trong 3D | có → một thanh chéo mỗi chỗ cột–kèo (`DEFAULT_KNEE_BRACE_LENGTH = 2500`, rút ngắn nếu quá nửa chiều cao cột); không có → bát tam giác 300 × 300, dày 12, cùng màu khung | `rules.kneeBraceLength`; ref-2 |
+| 8 | không có mullion đầu hồi | `endWallColumnParts` từ `infillPositions(span, count, decrement)`; input `{count, decrement}` từ cut list; không có cut list → `fallbackInfillCount` 1 cột/4,0 m (`MAX_MULLION_SPACING`) | `lib/bom/infill.ts` → `domain/infill.ts`; ref-4 |
+| 9 | không có giằng | `bracedBays(shed, mullions)` chọn ô (tường bên, đầu hồi, mái), `bracingParts` vẽ X bằng thanh dẹt 60 × 8 mm, màu `#c3c8cc` | quy tắc khách 02/12; ref-2/3/4 |
+
+Quy tắc chọn (hàm thuần `domain/bracingPlan.ts`, có test riêng):
+
+- **Tường bên:** bay đầu và bay cuối. Bay có cửa (roller/sliding/PA; cửa sổ không tính) → nhà 2 bay
+  **bỏ**, nhà ≥ 3 bay **dời vào trong** tới bay trống liền kề, hết thì bỏ. Hai giằng không chung bay.
+- **Đầu hồi:** đúng **một** ô. Ô = giữa hai cột liền kề (cột góc, mullion); không có mullion thì chia
+  đôi tại nóc. Ưu tiên ô ngoài cùng bên trái → bên phải → ô trống khác → không có.
+- **Mái:** bay đầu và bay cuối (nhà 1 bay: chỉ bay đó). Mỗi dốc chia tại mullion; mỗi ô một X nằm ngay
+  dưới purlin.
+
+`braceBar` tính Euler từ hướng thanh theo đúng cách three ghép `XYZ` (`Rx·Ry·Rz`), để thanh nghiêng
+trong mặt phẳng mái vẫn trỏ đúng — có test cho chính công thức đó.
+
+**Kiểm:** `@sq/core` 1271 test (gồm 16 test quy tắc giằng + mullion, 64 test hình học); `pnpm typecheck`
+14/14; `golden.ts` diff rỗng; ảnh `qa/3d-2026-12-02/{before,after,detail,checks}/`; camera đứng yên
+**0 pixel đổi** giữa hai khung.
+
 ### Cửa — mỗi loại một bộ phần cứng
 
 | Loại | Mảnh |

@@ -1,0 +1,108 @@
+{
+  "label": "after",
+  "at": "2026-12-02T05:22:31.060Z",
+  "shots": [
+    {
+      "config": "1-gable-9x6",
+      "id": "A",
+      "file": "1-gable-9x6-A-overview-noroof.png",
+      "pos": [
+        12.4,
+        6,
+        -6.2
+      ],
+      "target": [
+        4.5,
+        1.9,
+        3
+      ],
+      "roofHidden": true,
+      "roofState": "ok"
+    },
+    {
+      "config": "1-gable-9x6",
+      "id": "B",
+      "file": "1-gable-9x6-B-column-rafter.png",
+      "pos": [
+        1.55,
+        2.25,
+        -1.35
+      ],
+      "target": [
+        0.2,
+        2.6,
+        0.3
+      ],
+      "roofHidden": true,
+      "roofState": "ok"
+    },
+    {
+      "config": "1-gable-9x6",
+      "id": "C",
+      "file": "1-gable-9x6-C-wall-foot.png",
+      "pos": [
+        -0.95,
+        0.38,
+        1.25
+      ],
+      "target": [
+        0,
+        0.12,
+        0.6
+      ],
+      "roofHidden": false,
+      "roofState": "ok"
+    },
+    {
+      "config": "2-gable-9x12-4bay",
+      "id": "A",
+      "file": "2-gable-9x12-4bay-A-overview-noroof.png",
+      "pos": [
+        13.2,
+        6.6,
+        -9.6
+      ],
+      "target": [
+        4.5,
+        2.2,
+        6
+      ],
+      "roofHidden": true,
+      "roofState": "ok"
+    },
+    {
+      "config": "2-gable-9x12-4bay",
+      "id": "B",
+      "file": "2-gable-9x12-4bay-B-column-rafter.png",
+      "pos": [
+        1.7,
+        2.5,
+        0.6
+      ],
+      "target": [
+        0.2,
+        3,
+        2.2
+      ],
+      "roofHidden": true,
+      "roofState": "ok"
+    },
+    {
+      "config": "2-gable-9x12-4bay",
+      "id": "C",
+      "file": "2-gable-9x12-4bay-C-wall-foot.png",
+      "pos": [
+        -0.95,
+        0.4,
+        2.1
+      ],
+      "target": [
+        0,
+        0.12,
+        1.4
+      ],
+      "roofHidden": false,
+      "roofState": "ok"
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TEST_SHED } from '../defaults';
 import type { DimensionedShed, Opening } from '../types';
 import { buildWallGeometries } from '../walls';
+import { bayWidthsFor } from '../bays';
 import {
   BARGE_DROP,
   BARGE_FACE,
@@ -16,6 +17,10 @@ import {
   DOWNPIPE_STEEL_WIDTH,
   EAVE_GABLE,
   EAVE_SIDE,
+  endWallColumnParts,
+  endWallColumnPositions,
+  FRAME_GAP,
+  FRAME_LINE,
   frameParts,
   gableEndParts,
   GUTTER_BACK_GAP,
@@ -30,7 +35,6 @@ import {
   roofParts,
   SHOW_BASE_TRIM,
   SLAB_COLOR,
-  SLAB_LIP,
   SLAB_THICK,
   slabParts,
   structureParts,
@@ -593,14 +597,18 @@ describe('gutters', () => {
 });
 
 describe('slab', () => {
-  it('stands 100 mm proud of the wall on every side, top at floor level', () => {
+  it('is exactly the building, with its 100 mm side showing above the ground', () => {
+    /*
+     * The client's 02/12 correction: the slab is **not** 100 mm wider than the house. Its outer face
+     * is the sheeting's outer face, its top is the floor (`y = 0`), and the 100 mm its own thickness
+     * stands proud of the ground plane is what reads as the grey base in ref-1.
+     */
     const s = shed();
     const [slab] = slabParts(s);
     expect(slab?.kind).toBe('slab');
-    expect(slab?.size?.[0]).toBe(s.span + SLAB_LIP * 2);
-    expect(slab?.size?.[2]).toBe(s.length + SLAB_LIP * 2);
-    expect(slab?.size?.[1]).toBe(SLAB_THICK);
+    expect(slab?.size).toEqual([s.span, SLAB_THICK, s.length]);
     expect((slab?.position[1] ?? 0) + SLAB_THICK / 2).toBeCloseTo(0, 6);
+    expect((slab?.position[1] ?? 0) - SLAB_THICK / 2).toBeCloseTo(-SLAB_THICK, 6);
     expect(slab?.color).toBe(SLAB_COLOR);
   });
 
@@ -687,12 +695,21 @@ describe('frame', () => {
       ...purlinAndGirtParts(s, { purlinRows: 4, purlinSpanMm: 900, girtRows: 3, girtSpanMm: 1200 }),
     ].filter((part) => part.shape === 'box' && !overEave.has(part.kind) && !isFlashing(part.kind));
     for (const part of parts) {
-      const [width, height] = part.size ?? [0, 0, 0];
+      const [width, height, depth] = part.size ?? [0, 0, 0];
       const [x] = part.position;
-      // A rotated box projects more than its own length onto x: half of each side, by the cosine of the
-      // other axis. Without this a rafter's end is invisible to the check.
-      const angle = Math.abs(part.rotation?.[2] ?? 0);
-      const halfX = (width / 2) * Math.abs(Math.cos(angle)) + (height / 2) * Math.abs(Math.sin(angle));
+      /*
+       * A rotated box projects onto x by half of each of its sides times the matching entry of the
+       * rotation matrix. The old version only knew a rotation about z, which was enough while every
+       * member was flat; a knee brace lies in the portal plane and carries its own x/y tilt
+       * (`braceBar`), so the projection is taken from the real matrix: three composes `XYZ` as
+       * `Rx · Ry · Rz`, whose first row is `[cβcγ, −cβsγ, sβ]`.
+       */
+      const [rx, ry, rz] = part.rotation ?? [0, 0, 0];
+      const halfX =
+        (Math.abs(Math.cos(ry) * Math.cos(rz)) * width +
+          Math.abs(-Math.cos(ry) * Math.sin(rz)) * height +
+          Math.abs(Math.sin(ry)) * depth) /
+        2;
       const [, y] = part.position;
       expect(x - halfX, `${part.kind} near edge`).toBeGreaterThan(-0.5);
       expect(x + halfX, `${part.kind} far edge`).toBeLessThan(s.span + 0.5);
@@ -720,9 +737,9 @@ describe('frame', () => {
       const { near, far } = ends(p);
       const apex = p.kind === 'rafter-left' ? far : near;
       expect(Math.abs(apex - s.span / 2), `${p.kind} apex`).toBeLessThanOrEqual(1);
-      // The low end of each rafter sits against the inside face of its own wall's cladding.
+      // The low end of each rafter sits on the frame line — 100 mm clear of the cladding's inner face.
       const foot = p.kind === 'rafter-left' ? near : far;
-      const wallFoot = p.kind === 'rafter-left' ? 50 : s.span - 50;
+      const wallFoot = p.kind === 'rafter-left' ? FRAME_LINE : s.span - FRAME_LINE;
       expect(Math.abs(foot - wallFoot), `${p.kind} foot`).toBeLessThanOrEqual(1);
     }
   });
@@ -770,7 +787,236 @@ describe('frame', () => {
   });
 });
 
+describe('frame line — the 100 mm gap', () => {
+  const s = shed();
+
+  it('sets every column back 100 mm from the cladding\'s inner face', () => {
+    // `FRAME_GAP` is measured from the sheet's **inner** face (`WALL_DEPTH`), not the outer one.
+    const columns = frameParts(s, roofGeometry(s)).filter((part) => part.kind === 'column');
+    expect(columns.length).toBeGreaterThan(0);
+    for (const column of columns) {
+      const [x, , z] = column.position;
+      const half = (column.size?.[0] ?? 0) / 2;
+      const halfZ = (column.size?.[2] ?? 0) / 2;
+      // The gap from the cladding's inner face (x/z = 50) to the column's outer face must be 100.
+      // The column's outer face sits on the frame line, `FRAME_LINE` from the wall's outer face.
+      const sideGap = Math.min(
+        Math.abs((x - half) - FRAME_LINE),
+        Math.abs(s.span - (x + half) - FRAME_LINE),
+      );
+      const endGap = Math.min(
+        Math.abs((z - halfZ) - FRAME_LINE),
+        Math.abs(s.length - (z + halfZ) - FRAME_LINE),
+      );
+      expect(Math.min(sideGap, endGap), `column at ${x},${z}`).toBeLessThanOrEqual(1);
+      expect(FRAME_GAP).toBe(100);
+      expect(FRAME_LINE).toBe(150);
+    }
+  });
+
+  it('keeps the purlins and girts on the frame line too', () => {
+    const roof = roofGeometry(s);
+    const parts = purlinAndGirtParts(s, { purlinRows: 3, purlinSpanMm: 900, girtRows: 2, girtSpanMm: 1200 });
+    const purlins = parts.filter((part) => part.kind === 'purlin');
+    expect(purlins.length).toBeGreaterThan(0);
+    for (const purlin of purlins) {
+      const x = purlin.position[0];
+      // The outermost row sits on the frame line, never in the cladding.
+      expect(Math.min(x, s.span - x)).toBeGreaterThanOrEqual(FRAME_LINE - 1);
+    }
+    const girts = parts.filter((part) => part.kind === 'girt-side');
+    for (const girt of girts) {
+      const x = girt.position[0];
+      expect(Math.abs(Math.min(x, s.span - x) - (FRAME_LINE + 50))).toBeLessThanOrEqual(1);
+    }
+    void roof;
+  });
+});
+
+describe('knee brace and gusset', () => {
+  const s = shed();
+
+  it('draws two straps per portal frame when the design has knee braces', () => {
+    const parts = frameParts(s, roofGeometry(s), { kneeBrace: true });
+    const braces = parts.filter((part) => part.kind === 'knee-brace');
+    // One pair per portal frame, and a frame at every bay grid line.
+    const bayLines = bayWidthsFor(s).length + 1;
+    expect(braces).toHaveLength(bayLines * 2);
+    expect(parts.filter((part) => part.kind.startsWith('gusset-'))).toHaveLength(0);
+  });
+
+  it('draws two triangular brackets and no strap when it has none', () => {
+    const parts = frameParts(s, roofGeometry(s), { kneeBrace: false });
+    expect(parts.filter((part) => part.kind === 'knee-brace')).toHaveLength(0);
+    const gussets = parts.filter((part) => part.kind.startsWith('gusset-'));
+    expect(gussets).toHaveLength((bayWidthsFor(s).length + 1) * 2);
+    for (const gusset of gussets) {
+      expect(gusset.triangle?.rightAngle).toBe(true);
+      expect(gusset.triangle?.base).toBe(300);
+      expect(gusset.triangle?.corner === 'tr' || gusset.triangle?.corner === 'tl').toBe(true);
+    }
+  });
+
+  it('assumes braces when the caller says nothing, as the BOM does', () => {
+    const parts = frameParts(s, roofGeometry(s));
+    expect(parts.filter((part) => part.kind === 'knee-brace').length).toBeGreaterThan(0);
+  });
+
+  it('shortens the strap rather than running through the floor', () => {
+    const low = shed({ height: 2200 });
+    for (const brace of frameParts(low, roofGeometry(low), { kneeBrace: true }).filter(
+      (part) => part.kind === 'knee-brace',
+    )) {
+      const halfLength = (brace.size?.[0] ?? 0) / 2;
+      expect(halfLength).toBeGreaterThan(0);
+      // Nothing below the slab.
+      expect(brace.position[1] - (brace.size?.[1] ?? 0) / 2).toBeGreaterThanOrEqual(-1);
+    }
+  });
+});
+
+describe('end-wall columns (mullions)', () => {
+  it('places them where the BOM count says', () => {
+    const s = shed({ span: 9000, length: 6000 });
+    // `infillPositions`: step = (span − 2 × decrement) / (count + 1), measured in from each corner.
+    const mullions = endWallColumnPositions(s, { count: 2, decrement: 100 });
+    expect(mullions).toEqual([3033, 5967]);
+    const parts = endWallColumnParts(s, mullions);
+    // Two ends, two columns each.
+    expect(parts).toHaveLength(4);
+    for (const part of parts) {
+      expect(part.kind.startsWith('infill-column-')).toBe(true);
+      expect(part.position[1] - (part.size?.[1] ?? 0) / 2).toBeCloseTo(0, 6);
+      // On the frame line, like every other column.
+      const z = part.position[2];
+      const halfZ = (part.size?.[2] ?? 0) / 2;
+      const gap = Math.min(Math.abs(z - halfZ - FRAME_LINE), Math.abs(s.length - (z + halfZ) - FRAME_LINE));
+      expect(gap).toBeLessThanOrEqual(0.001);
+    }
+  });
+
+  it('falls back to one column per 4 m of span when the caller has no schedule', () => {
+    // The client's temporary rule of 02/12, and the only place it is used.
+    expect(endWallColumnPositions(shed({ span: 3000 }), null)).toEqual([]);
+    expect(endWallColumnPositions(shed({ span: 6000 }), null)).toHaveLength(1);
+    expect(endWallColumnPositions(shed({ span: 9000 }), null)).toHaveLength(2);
+    expect(endWallColumnPositions(shed({ span: 12000 }), null)).toHaveLength(2);
+  });
+
+  /** The bottom of a column part, mm. */
+  const bottomOf = (part: { position: number[]; size?: number[] }) =>
+    part.position[1] - (part.size?.[1] ?? 0) / 2;
+
+  it('leaves a column standing when a door is moved onto it no longer: it is cut above the head', () => {
+    /*
+     * The client's defect of 02/12: a 3 000 mm roller door at offset 1 500 puts the column at x = 3 000
+     * in the middle of the opening. Nothing stands in a doorway, so the column is drawn only from the
+     * door's head to the rafter.
+     */
+    const s = shed({
+      span: 9000,
+      length: 6000,
+      bayWidths: [3000, 3000],
+      bays: 2,
+      openings: [{ ...door('front', 1500, 3000), type: 'roller_door', height: 2100 }],
+    });
+    const parts = endWallColumnParts(s, [3000, 6000]);
+    const front = parts.filter((part) => part.kind.includes('-front-'));
+    const back = parts.filter((part) => part.kind.includes('-back-'));
+    const middle = front.find((part) => part.kind.startsWith('infill-column-front-3000'));
+    expect(middle).toBeDefined();
+    expect(bottomOf(middle!)).toBeGreaterThanOrEqual(2100 - 0.001);
+    expect(front.some((part) => part.kind.startsWith('infill-column-front-6000'))).toBe(true);
+    for (const part of front.filter((p) => p.kind.startsWith('infill-column-front-6000'))) {
+      expect(bottomOf(part)).toBeCloseTo(0, 6);
+    }
+    // The back wall has no door, so both of its columns reach the slab.
+    expect(back).toHaveLength(2);
+    for (const part of back) expect(bottomOf(part)).toBeCloseTo(0, 6);
+  });
+
+  it('keeps both columns whole when the door starts at their line: they are its jambs', () => {
+    // Offset 3 000: the columns at 3 000 and 6 000 sit exactly on the door's edges.
+    const s = shed({
+      span: 9000,
+      length: 6000,
+      bayWidths: [3000, 3000],
+      bays: 2,
+      openings: [{ ...door('front', 3000, 3000), type: 'roller_door', height: 2100 }],
+    });
+    const front = endWallColumnParts(s, [3000, 6000]).filter((part) => part.kind.includes('-front-'));
+    expect(front).toHaveLength(2);
+    for (const part of front) expect(bottomOf(part)).toBeCloseTo(0, 6);
+  });
+
+  it("cuts the back wall's column and leaves the front one alone", () => {
+    /*
+     * The back wall's offset is mirrored in world `x`, so this also proves the mirror is read from the
+     * wall's own transform rather than assumed: a door at offset 1 500 on the back covers world
+     * x = 4 500 … 7 500, and it is the column there that must be cut.
+     */
+    const s = shed({
+      span: 9000,
+      length: 6000,
+      bayWidths: [3000, 3000],
+      bays: 2,
+      openings: [{ ...door('back', 1500, 3000), type: 'roller_door', height: 2100 }],
+    });
+    const parts = endWallColumnParts(s, [6000]);
+    const back = parts.filter((part) => part.kind.includes('-back-'));
+    const front = parts.filter((part) => part.kind.includes('-front-'));
+    expect(back).toHaveLength(1);
+    expect(bottomOf(back[0]!)).toBeGreaterThanOrEqual(2100 - 0.001);
+    expect(front).toHaveLength(1);
+    expect(bottomOf(front[0]!)).toBeCloseTo(0, 6);
+  });
+
+  it('splits a column at a window instead of hiding it behind the glass', () => {
+    const s = shed({
+      span: 9000,
+      length: 6000,
+      bayWidths: [3000, 3000],
+      bays: 2,
+      openings: [{ ...door('front', 2550, 900), type: 'window', sill: 900, height: 900 }],
+    });
+    const front = endWallColumnParts(s, [3000]).filter((part) => part.kind.includes('-front-'));
+    expect(front).toHaveLength(2);
+    const below = front.find((part) => part.kind.endsWith('-below'))!;
+    const above = front.find((part) => part.kind.endsWith('-above'))!;
+    expect(bottomOf(below)).toBeCloseTo(0, 6);
+    expect((below.position[1] + (below.size?.[1] ?? 0) / 2)).toBeCloseTo(900, 6);
+    expect(bottomOf(above)).toBeCloseTo(1800, 6);
+  });
+
+  it('draws none on a carport, which has no end wall to carry', () => {
+    const carport = shed({ structureType: 'gable_carport', span: 9000 });
+    expect(endWallColumnParts(carport, [3000, 6000])).toEqual([]);
+  });
+
+  it('rises to the raking roof line, shortest at the corners', () => {
+    const s = shed({ span: 9000, height: 3000 });
+    const parts = endWallColumnParts(s, [3000, 6000]);
+    const heights = parts.map((part) => part.size?.[1] ?? 0);
+    // Both columns are symmetric about the ridge, so their heights agree with each other.
+    expect(heights[0]).toBeCloseTo(heights[1] ?? 0, 0);
+    // And they are taller than the wall where they stand, because the roof rises towards the ridge.
+    expect(heights[0]).toBeGreaterThan(s.height);
+  });
+});
+
 describe('structureParts', () => {
+  it('passes the knee-brace switch and the infill count into the shell', () => {
+    const mullions = structureParts(shed({ span: 9000 }), {
+      showRoof: false,
+      frameRows: null,
+      kneeBrace: false,
+      infill: { count: 2, decrement: 100 },
+    }).map((part) => part.kind);
+    expect(mullions.filter((kind) => kind.startsWith('infill-column-')).length).toBe(4);
+    expect(mullions.some((kind) => kind.startsWith('gusset-'))).toBe(true);
+    expect(mullions).not.toContain('knee-brace');
+  });
+
   it('omits the roof and its trim when the roof is hidden', () => {
     const withRoof = structureParts(shed(), { showRoof: true, frameRows: null }).map((p) => p.kind);
     const without = structureParts(shed(), { showRoof: false, frameRows: null }).map((p) => p.kind);

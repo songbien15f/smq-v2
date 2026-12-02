@@ -132,6 +132,18 @@ export interface ShedViewerProps {
    */
   frameRows?: FrameRowLayout | null;
   /**
+   * Whether the frame has knee braces, when the caller knows.
+   *
+   * `null` (the default) means "no cut list here": the BOM assumes braces when it has no section
+   * table, so the drawing does too. `false` draws the triangular brackets the brief of 02/12 shows.
+   */
+  kneeBrace?: boolean | null;
+  /**
+   * The end-wall columns as the BOM counted them, or `null` when the caller has no cut list — then
+   * the temporary 4 000 mm spacing rule applies.
+   */
+  infill?: { count: number; decrement: number } | null;
+  /**
    * Shadows, or `undefined` to decide from the screen: on for a desktop-sized viewport, off on a
    * phone, which then neither pays for the shadow pass nor allocates the map.
    */
@@ -148,6 +160,8 @@ export function ShedViewer({
   config,
   showRoof = true,
   frameRows = null,
+  kneeBrace = null,
+  infill = null,
   shadows,
   resetView = 0,
   fallbackAspect = 1,
@@ -231,16 +245,22 @@ export function ShedViewer({
           Ground and grid under the building, not under the origin. A plane at (0,0,0) sits in the
           building's corner and runs off in one direction, which reads as a tilted error.
         */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[centre[0], -0.06, centre[2]]} receiveShadow={shadowsEnabled}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[centre[0], -0.1, centre[2]]} receiveShadow={shadowsEnabled}>
           <planeGeometry args={[GROUND_SIZE, GROUND_SIZE]} />
           <meshStandardMaterial color="#bdb7ab" roughness={1} metalness={0} />
         </mesh>
         <gridHelper
           args={[frame.extent * 3, Math.max(12, Math.round((frame.extent * 3) / 2)), '#a9a396', '#cfc9bd']}
-          position={[centre[0], -0.05, centre[2]]}
+          position={[centre[0], -0.098, centre[2]]}
         />
 
-        <Shed3D config={config} showRoof={showRoof} frameRows={frameRows} />
+        <Shed3D
+          config={config}
+          showRoof={showRoof}
+          frameRows={frameRows}
+          kneeBrace={kneeBrace}
+          infill={infill}
+        />
 
         {/*
           `resetView` is in the key, so pressing it re-mounts the framing component and re-aims the

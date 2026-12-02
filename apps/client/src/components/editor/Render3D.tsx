@@ -25,11 +25,17 @@ export function Render3D({
   showRoof = true,
   frameRows = null,
   resetView = 0,
+  kneeBrace = null,
+  infill = null,
 }: {
   showRoof?: boolean;
   frameRows?: FrameRowLayout | null;
   /** Bumped by "Reset view": returns the camera to its framing position. */
   resetView?: number;
+  /** From the cut list's `knee_brace` row; `null` when the caller has no cut list. */
+  kneeBrace?: boolean | null;
+  /** The cut list's `infill_column` count, with the frame's setback; `null` for no cut list. */
+  infill?: { count: number; decrement: number } | null;
 }) {
   const stored = useShedStore((s) => s.config);
   /*
@@ -60,7 +66,14 @@ export function Render3D({
 
   return (
     <div className="model-canvas" style={{ width: '100%', height: '100%' }}>
-      <ShedViewer config={config} showRoof={showRoof} frameRows={frameRows} resetView={resetView} />
+      <ShedViewer
+        config={config}
+        showRoof={showRoof}
+        frameRows={frameRows}
+        resetView={resetView}
+        kneeBrace={kneeBrace}
+        infill={infill}
+      />
     </div>
   );
 }

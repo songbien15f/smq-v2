@@ -19,7 +19,8 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { describeSelection } from '@sq/core/domain';
-import type { FrameRowLayout } from '@sq/core/domain';
+import { PURLIN_SECTION, type FrameRowLayout } from '@sq/core/domain';
+import type { FrameMemberView } from '@sq/contracts';
 import { Render2D } from './Render2D';
 import type { Render2DHandle } from './Render2D';
 import { Render3D } from './Render3D';
@@ -38,9 +39,30 @@ export interface PlanViewProps {
    * price it belongs to.
    */
   frameLayout?: FrameRowLayout | null;
+  /**
+   * The evaluation's cut list, when the caller may see it.
+   *
+   * Two facts on it are 3-D shape rather than money — whether a knee brace was ordered, and how many
+   * end-wall columns — and the drawing follows them so the model and the workshop agree. It is empty
+   * for a role without `cost:read`, which is why `null` and "empty" both mean *unknown* here: the
+   * drawing then falls back to the BOM's own assumption (braces present) instead of inventing none.
+   */
+  members?: FrameMemberView[] | null;
 }
 
-export function PlanView({ interactive = true, frameLayout = null }: PlanViewProps) {
+export function PlanView({ interactive = true, frameLayout = null, members = null }: PlanViewProps) {
+  /*
+   * What the cut list says about the frame, as drawing inputs.
+   *
+   * `null` when there is no cut list or it is empty (a role without `cost:read` sees no members), so
+   * the viewer's own defaults apply: braces present, and the temporary 4 000 mm column spacing.
+   */
+  const kneeBrace =
+    members === null || members.length === 0
+      ? null
+      : members.some((member) => member.item === 'knee_brace' && member.quantity > 0);
+  const infillRow = members?.find((member) => member.item === 'infill_column');
+  const infill = infillRow === undefined ? null : { count: infillRow.quantity, decrement: PURLIN_SECTION };
   const config = useShedStore((state) => state.config);
   const selection = useShedStore((state) => state.selection);
   const view = useShedStore((state) => state.view);
@@ -187,7 +209,7 @@ export function PlanView({ interactive = true, frameLayout = null }: PlanViewPro
         {view === '2d' ? (
           <Render2D ref={render2d} />
         ) : (
-          <Render3D showRoof={showRoof} frameRows={frameLayout} resetView={resetView} />
+          <Render3D showRoof={showRoof} frameRows={frameLayout} resetView={resetView} kneeBrace={kneeBrace} infill={infill} />
         )}
       </div>
 

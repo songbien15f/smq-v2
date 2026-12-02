@@ -223,6 +223,8 @@ export function Shed3D({
   config,
   showRoof = true,
   frameRows = null,
+  kneeBrace = null,
+  infill = null,
 }: {
   config: DimensionedShed;
   /** Hide the roof (and its trim) to look inside. Walls, frame and openings stay. */
@@ -235,6 +237,20 @@ export function Shed3D({
    * the bay lines either way.
    */
   frameRows?: FrameRowLayout | null;
+  /**
+   * Whether the frame has knee braces, when the caller knows.
+   *
+   * `null` — the default — means "no schedule here": the BOM assumes braces are present when it has
+   * no section table, so the drawing does too. `false` draws the triangular brackets instead.
+   */
+  kneeBrace?: boolean | null;
+  /**
+   * The end-wall columns as the BOM counted them: how many per end and the half-depth setback.
+   *
+   * `null` means the caller has no cut list and the temporary 4 000 mm rule runs
+   * (`endWallColumnPositions`).
+   */
+  infill?: { count: number; decrement: number } | null;
 }) {
   /*
    * One rib per pitch of the **profile actually chosen**, and a second texture for the roof because its
@@ -263,14 +279,30 @@ export function Shed3D({
           frameRows === null
             ? null
             : { purlinRows, purlinSpanMm, girtRows, girtSpanMm },
+        kneeBrace,
+        infill,
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the four numbers are the object
-    [config, showRoof, frameRows === null, purlinRows, purlinSpanMm, girtRows, girtSpanMm],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the numbers are the objects
+    [
+      config,
+      showRoof,
+      frameRows === null,
+      purlinRows,
+      purlinSpanMm,
+      girtRows,
+      girtSpanMm,
+      kneeBrace,
+      infill?.count,
+      infill?.decrement,
+    ],
   );
 
   return (
     <group scale={[MM_TO_M, MM_TO_M, MM_TO_M]}>
-      {/* The floor slab is a `slab` part now (`slabParts` in `@sq/core/domain`), with the plinth. */}
+      {/*
+        The floor slab is a `slab` part now (`slabParts` in `@sq/core/domain`): exactly the building's
+        size, its 100 mm side standing proud of the ground.
+      */}
 
       {/* Four holed walls, each positioned and rotated by its domain transform. */}
       {walls.map((wall) => {
