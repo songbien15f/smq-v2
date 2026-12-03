@@ -1792,6 +1792,18 @@
   display: flex;
   gap: 4px;
 }
+/*
+   A phone: the zoom row moves to the bottom-left. At 390 the bottom-right row came within 3 px of
+   the "BACK" label (measured 03/12); the top-right corner was worse — it touched "FRONT" and the span
+   dimension. The bottom-left corner is empty on the drawing (below the floor), so nothing is covered
+   and the drawing does not have to shrink.
+*/
+@media (max-width: 480px) {
+  .g-plan-zoom {
+    right: auto;
+    left: 8px;
+  }
+}
 /* The line under the drawing. It is a row in `.g-plan`, so it can never sit over the plan. */
 .g-plan-hint {
   flex: none;

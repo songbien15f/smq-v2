@@ -131,10 +131,10 @@ function dimensions(config: DimensionedShed, formatLength: (mm: number) => strin
     labels.push({
       id: 'ridge',
       text: `${skillion ? 'High side' : 'Ridge'} ${formatLength(peak)}`,
-      // Low on the line on purpose: at mid-height the pill lands over the roof surface from the home
-      // camera (measured: y ≈ 378 while the roof ends at ≈ 324 there). A fifth of the peak puts it
-      // beside the line's lower half and below the roof.
-      at: [peakX + LABEL_GAP, peak * 0.22, backZ],
+      // 0.45 of the peak: near the middle of the line and, measured against the projected roof in the
+      // home and four elevation views, still below the roof for both a gable and a skillion (the pill
+      // is 96–117 px wide; its top edge clears the roof's lower edge by tens of px).
+      at: [peakX + LABEL_GAP, peak * 0.45, backZ],
     });
     lines.ridge = { from: [peakX, GROUND_Y, backZ], to: [peakX, peak, backZ], tick: 'x' };
   }

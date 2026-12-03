@@ -97,7 +97,7 @@ export function SummaryBar({
                 {row.value.length === 0 ? (
                   <span className="g-sum-none">None</span>
                 ) : (
-                  row.value.map((v) => <span key={v}>{v}</span>)
+                  row.value.map((v, i) => <span key={`${i}-${v}`}>{v}</span>)
                 )}
               </dd>
               <dd className="g-sum-edit">

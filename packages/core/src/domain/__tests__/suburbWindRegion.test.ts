@@ -45,4 +45,26 @@ describe('estimateSuburbWindRegion', () => {
   it('answers null for a state code outside the eight', () => {
     expect(estimateSuburbWindRegion('Homebush', 'ZZ')).toBeNull();
   });
+
+  it('answers the city centre’s region for the plain city name (03/12 aliases)', () => {
+    // The price book writes "Cairns"; ABS calls the centre "Cairns City". The build adds the plain
+    // name only where no SAL has it, the book lists it, and its aliases agree on one letter.
+    expect(estimateSuburbWindRegion('Cairns', 'QLD')).toBe('C');
+    expect(estimateSuburbWindRegion('Townsville', 'QLD')).toBe('C');
+    expect(estimateSuburbWindRegion('Darwin', 'NT')).toBe('C');
+    expect(estimateSuburbWindRegion('Brisbane', 'QLD')).toBe('B');
+    expect(estimateSuburbWindRegion('Bundaberg', 'QLD')).toBe('C');
+    expect(estimateSuburbWindRegion('Gladstone', 'QLD')).toBe('C');
+    expect(estimateSuburbWindRegion('Rockhampton', 'QLD')).toBe('C');
+  });
+
+  it('keeps the other Gladstones, the nulls and the known suburbs unchanged', () => {
+    expect(estimateSuburbWindRegion('Gladstone', 'NSW')).toBe('A');
+    expect(estimateSuburbWindRegion('Gladstone', 'TAS')).toBe('A');
+    expect(estimateSuburbWindRegion('Bundarra', 'NSW')).toBeNull();
+    expect(estimateSuburbWindRegion('Canberra', 'ACT')).toBeNull();
+    expect(estimateSuburbWindRegion('Homebush', 'NSW')).toBe('A');
+    expect(estimateSuburbWindRegion('Melbourne', 'VIC')).toBe('A');
+    expect(estimateSuburbWindRegion('Parramatta', 'NSW')).toBe('A');
+  });
 });

@@ -14,7 +14,7 @@
  * and tested against every region with a 2 000 m margin. Exactly one letter -> that letter; two or
  * more -> the suburb is left out (the page then says "confirmed in your quote"); none (sea) ->
  * also left out. Names are upper-cased with ABS's "(Vic.)"-style suffix removed; a name that
- * repeats inside one state is left out. 14617 rows.
+ * repeats inside one state is left out. 14629 rows.
  *
  * Only the API imports this; it must not reach the Guest page's browser bundle.
  */
@@ -4559,6 +4559,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'DAGURAGU': 'A',
     'DALY': 'C',
     'DALY WATERS': 'A',
+    'DARWIN': 'C',
     'DARWIN CITY': 'C',
     'DARWIN RIVER': 'C',
     'DARWIN RIVER DAM': 'C',
@@ -4687,6 +4688,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'NUMBULWAR': 'C',
     'NUMBURINDI': 'C',
     'NYIRRIPI': 'A',
+    'PALMERSTON': 'C',
     'PALMERSTON CITY': 'C',
     'PAMAYU': 'A',
     'PAPUNYA': 'A',
@@ -5124,6 +5126,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'BRIGOODA': 'B',
     'BRINGALILY': 'A',
     'BRINSMEAD': 'C',
+    'BRISBANE': 'B',
     'BRISBANE AIRPORT': 'B',
     'BRISBANE CITY': 'B',
     'BROADBEACH': 'B',
@@ -5163,6 +5166,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'BULLOO DOWNS': 'A',
     'BULWER': 'B',
     'BUNBURRA': 'B',
+    'BUNDABERG': 'C',
     'BUNDABERG CENTRAL': 'C',
     'BUNDABERG EAST': 'C',
     'BUNDABERG NORTH': 'C',
@@ -5216,6 +5220,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'CAFFEY': 'B',
     'CAINBABLE': 'B',
     'CAIRDBEIGN': 'A',
+    'CAIRNS': 'C',
     'CAIRNS CITY': 'C',
     'CAIRNS NORTH': 'C',
     'CALAMVALE': 'B',
@@ -5308,6 +5313,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'CHARLEVILLE': 'A',
     'CHARLTON': 'B',
     'CHARLWOOD': 'B',
+    'CHARTERS TOWERS': 'A',
     'CHARTERS TOWERS CITY': 'A',
     'CHATSWORTH': 'B',
     'CHEESEBOROUGH': 'A',
@@ -5797,6 +5803,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'GIRRAWEEN': 'B',
     'GIRU': 'C',
     'GLADFIELD': 'B',
+    'GLADSTONE': 'C',
     'GLADSTONE CENTRAL': 'C',
     'GLADSTONE HARBOUR': 'C',
     'GLAMORGAN VALE': 'B',
@@ -6949,6 +6956,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'ROCHE CREEK': 'A',
     'ROCHEDALE': 'B',
     'ROCHEDALE SOUTH': 'B',
+    'ROCKHAMPTON': 'C',
     'ROCKHAMPTON CITY': 'C',
     'ROCKINGHAM': 'C',
     'ROCKLEA': 'B',
@@ -7013,6 +7021,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'SANDY CREEK': 'B',
     'SANDY POCKET': 'C',
     'SANDY RIDGES': 'B',
+    'SAPPHIRE': 'A',
     'SAPPHIRE CENTRAL': 'A',
     'SARABAH': 'B',
     'SARINA': 'C',
@@ -7301,6 +7310,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'TOONPAN': 'C',
     'TOORBUL': 'B',
     'TOOWONG': 'B',
+    'TOOWOOMBA': 'B',
     'TOOWOOMBA CITY': 'B',
     'TOP CAMP': 'B',
     'TOPAZ': 'C',
@@ -7313,6 +7323,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'TOWERS HILL': 'A',
     'TOWN COMMON': 'C',
     'TOWNSON': 'B',
+    'TOWNSVILLE': 'C',
     'TOWNSVILLE CITY': 'C',
     'TOWNVIEW': 'A',
     'TRAVESTON': 'B',
@@ -10239,6 +10250,7 @@ export const SUBURB_WIND_REGIONS: Readonly<Record<string, Readonly<Record<string
     'BALLAN': 'A',
     'BALLANGEICH': 'A',
     'BALLAPUR': 'A',
+    'BALLARAT': 'A',
     'BALLARAT CENTRAL': 'A',
     'BALLARAT EAST': 'A',
     'BALLARAT NORTH': 'A',

@@ -148,6 +148,11 @@ Từ 2026-11-24, **một cổng duy nhất** cho bước ②③: `stepLocked` d�
   tra từ bảng offline **ABS SAL 2021 × GA** (`@sq/core/suburbs`, sinh bởi `tools/wind-suburb/build.py`,
   lề 2 km quanh mỗi polygon suburb; suburb vắt hai vùng → `null`). Suburb không có chữ thì hộp gió vẫn
   chỉ nói "Wind region · … · Indicative — an estimator confirms".
+- **Tên thành phố trơn (03/12):** bảng sinh thêm alias trung tâm thành phố — `CAIRNS ← CAIRNS CITY`,
+  `BUNDABERG ← BUNDABERG CENTRAL`, `BRISBANE ← BRISBANE CITY`, `DARWIN ← DARWIN CITY`… — chỉ khi
+  (1) không SAL nào mang tên trơn trong bang đó, (2) sách giá có dòng `(state, tên trơn)`, và (3) mọi
+  alias cùng trỏ về một chữ. Tên bắt đầu `ACT REMAINDER` bị bỏ qua, nên Canberra vẫn `null`. Build in
+  danh sách alias và ghi `aliasCityCentral` vào `tools/wind-suburb/out/stats.json`.
 - **Lưu qua F5:** khoá riêng `sq.guest.siteGeo = { key, lat?, lng?, region, savedAt }`. `key` là
   `placeId` (street) hoặc `SUBURB|STATE|POSTCODE` (suburb). Trang chỉ khôi phục khi key khớp địa chỉ
   trong `design.site` **và** `savedAt` chưa quá **30 ngày liên tục** (giới hạn cache lat/lng của Google
@@ -1523,6 +1528,11 @@ kể cả trên cửa); ở zoom 1 vuốt một ngón vẫn cuộn trang. Bỏ: 
 giữ một `<title>` để rê chuột đọc "Roller door 1 · 3.0 × 2.1 m". Cửa sửa ở panel **Doors & windows**
 của thẻ thiết kế (hoặc qua trợ lý); dòng chữ nhỏ dưới mặt bằng mở thẳng nhóm đó. Editor dealer
 (`apps/client`, Konva) **không đổi**: 2D ở đó vẫn kéo cửa, chuột phải và thẻ sửa nổi như cũ.
+
+Bản polish 03/12: ở khung ≤ 480 px hàng nút zoom nằm **góc dưới-trái** (đo: góc phải chỉ cách chữ
+BACK 3 px, góc trên chạm FRONT), nên BACK và dải kích thước dưới luôn cách nút ≥ 8 px. Nhãn
+Ridge/High side của 3D đặt ở **0,45** chiều cao đỉnh: gần giữa đường và vẫn dưới mái ở cả gable lẫn
+skillion, trong camera home và bốn view Front/Back/Left/Right.
 
 ## 13. `.vqu` — định dạng cho BOM tool ngoài
 

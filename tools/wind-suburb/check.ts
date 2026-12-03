@@ -34,6 +34,10 @@ const TOWNS: { town: string; suburb: string; state: string; lat: number; lng: nu
   { town: 'Ballarat', suburb: 'Ballarat Central', state: 'VIC', lat: -37.5622, lng: 143.8503 },
   { town: 'Kalgoorlie', suburb: 'Kalgoorlie', state: 'WA', lat: -30.749, lng: 121.466 },
   { town: 'Broken Hill', suburb: 'Broken Hill', state: 'NSW', lat: -31.9539, lng: 141.4539 },
+  // Plain city names the price book uses ("Cairns"), reached through the city-centre aliases.
+  { town: 'Cairns (plain)', suburb: 'Cairns', state: 'QLD', lat: -16.9186, lng: 145.7781 },
+  { town: 'Townsville (plain)', suburb: 'Townsville', state: 'QLD', lat: -19.259, lng: 146.8169 },
+  { town: 'Darwin (plain)', suburb: 'Darwin', state: 'NT', lat: -12.4634, lng: 130.8456 },
 ];
 
 let mismatches = 0;

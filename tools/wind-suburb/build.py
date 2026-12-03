@@ -23,6 +23,9 @@ Rules (from docs/plans/2026-12-02-guest-wind-region-prompt.md, 5b):
   - Names: uppercase, trimmed, ABS's disambiguating suffix (" (Vic.)", " (NSW)") removed. Two names
     that collide inside one state after normalisation -> null for both.
   - Only rows with a letter are written out.
+  - City-centre aliases: a SAL name ending " CITY" or " CENTRAL" whose plain base has no SAL in that
+    state, is listed in the price book, and has exactly one letter across its aliases is added under
+    the plain name ("Cairns" <- "Cairns City"). "ACT REMAINDER*" is skipped, so Canberra stays null.
 
 Pure data and geometry maths: no network, no database writes. The suburb list itself is read from the
 published price book (SQLite, read-only) only to report coverage numbers.
@@ -164,40 +167,87 @@ def main() -> None:
             continue
         table.setdefault(state, {})[name] = letter
 
-    # ---------------------------------------------------------------- coverage numbers
+    # ---------------------------------------------------------------- price book rows
     book = None
     if BOOKS.is_dir():
         candidates = sorted(BOOKS.glob('*.db'))
         if candidates:
             book = candidates[-1]
-    book_total = book_matched = book_letter = book_boundary = book_missing = 0
+    book_entries: list[tuple[str, str]] = []  # state, normalised name (one row per state+name)
+    book_codes: dict[tuple[str, str], set[str]] = {}
     if book is not None:
         con = sqlite3.connect(f'file:{book}?mode=ro', uri=True)
         try:
-            cur = con.execute(
+            for state, name in con.execute(
                 "SELECT DISTINCT upper(trim(State_id)) AS st, trim(surburb_name) AS name FROM country_surburb"
-            )
-            for state, name in cur:
-                book_total += 1
+            ):
+                book_entries.append((state, normalise(name or '')))
+            for state, name, code in con.execute(
+                "SELECT upper(trim(State_id)), trim(surburb_name), trim(surburb_code) FROM country_surburb"
+            ):
                 key = normalise(name or '')
-                if not key:
-                    book_missing += 1
-                    continue
-                if (state, key) in seen:
-                    book_matched += 1
-                    letter = table.get(state, {}).get(key)
-                    if letter:
-                        book_letter += 1
-                    elif (state, key) in duplicated:
-                        book_boundary += 1
-                    else:
-                        book_boundary += 1
-                else:
-                    book_missing += 1
+                if key:
+                    book_codes.setdefault((state, key), set()).add((code or '').strip())
         finally:
             con.close()
+    book_keys = set(book_entries)
 
-    print('SAL rows with one letter:', sum(len(v) for v in table.values()))
+    # ---------------------------------------------------------------- city-centre aliases
+    #
+    # The price book names a city plainly ("Cairns"); ABS names its centre "Cairns City" / "Bundaberg
+    # Central". Add `base` -> the centre's letter only when all three hold:
+    #   1. no SAL has that plain name in that state (seen), including a boundary/duplicate that was
+    #      deliberately dropped — so an existing answer is never overwritten;
+    #   2. the price book lists (state, base) — the alias exists for a name a visitor can choose;
+    #   3. the aliases pointing at (state, base) all carry one letter (two would be a guess).
+    # A name beginning "ACT REMAINDER" is skipped. Canberra's plain "Canberra" stays null.
+    candidates: dict[tuple[str, str], dict[str, str]] = {}
+    for state, names in table.items():
+        for name, letter in names.items():
+            if name.startswith('ACT REMAINDER'):
+                continue
+            if name.endswith(' CITY'):
+                base = name[: -len(' CITY')].strip()
+            elif name.endswith(' CENTRAL'):
+                base = name[: -len(' CENTRAL')].strip()
+            else:
+                continue
+            if not base or (state, base) in seen or (state, base) not in book_keys:
+                continue
+            candidates.setdefault((state, base), {})[letter] = name
+    aliases: list[tuple[str, str, str, str, str]] = []
+    for (state, base), letters in sorted(candidates.items()):
+        if len(letters) != 1:
+            continue
+        letter, sal_name = next(iter(letters.items()))
+        table[state][base] = letter
+        codes = ','.join(sorted(c for c in book_codes.get((state, base), set()) if c))
+        aliases.append((state, base, sal_name, letter, codes))
+    print('city-centre aliases added:', len(aliases))
+    for state, base, sal_name, letter, codes in aliases:
+        print(f'  {state} {base} <- {sal_name}: {letter} (price-book postcode {codes or "?"})')
+
+    # ---------------------------------------------------------------- coverage numbers
+    book_total = book_matched = book_letter = book_boundary = book_missing = 0
+    for state, key in book_entries:
+        book_total += 1
+        if not key:
+            book_missing += 1
+            continue
+        letter = table.get(state, {}).get(key)
+        if (state, key) in seen:
+            book_matched += 1
+            if letter:
+                book_letter += 1
+            else:
+                book_boundary += 1
+        elif letter:
+            # A price-book name answered through a city-centre alias (no SAL has that plain name).
+            book_letter += 1
+        else:
+            book_missing += 1
+
+    print('table rows with one letter (SAL + aliases):', sum(len(v) for v in table.values()))
     print('SAL ambiguous (>=2 letters):', boundary, ' no region (sea/outside):', no_region, ' duplicate name:', null_duplicate)
     print('country_surburb rows:', book_total, ' matched to SAL:', book_matched, ' with a letter:', book_letter,
           ' null in SAL:', book_boundary, ' not found:', book_missing)
@@ -245,6 +295,7 @@ def main() -> None:
             {
                 'salRows': len(rows),
                 'salWithLetter': sum(len(v) for v in table.values()),
+                'aliasCityCentral': len(aliases),
                 'salAmbiguous': boundary,
                 'salNoRegion': no_region,
                 'salDuplicateName': null_duplicate,

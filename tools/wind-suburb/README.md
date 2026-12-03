@@ -41,6 +41,12 @@ file, byte for byte.
   (`null`, page says "confirmed in your quote"). None (all sea or outside every ring) → also left out.
 - Names: upper case, trimmed, ABS's "(Vic.)"-style suffix removed. A name that repeats inside one
   state after normalisation is left out.
+- **City-centre aliases (03/12).** A SAL name ending `" CITY"` or `" CENTRAL"` also answers under the
+  plain base name (`Cairns City` → `Cairns`, `Bundaberg Central` → `Bundaberg`) **only** when: no SAL
+  has that plain name in the state (so an existing answer is never overwritten), the price book lists
+  `(state, base)`, and every alias for that base carries one letter. `ACT REMAINDER*` is skipped, so
+  Canberra stays `null`. The build prints every alias added and counts them as `aliasCityCentral` in
+  `out/stats.json`.
 
 ## Cross-check against the street estimator
 
