@@ -25,17 +25,26 @@
  * the page (Q2). A reload therefore loses the contact fields and keeps everything else; the form says
  * so under itself.
  *
+ * The **wind region** is remembered too, in a key of its own (`sq.guest.siteGeo`, `siteGeo.ts`): the
+ * letter, the address it belongs to, and — for a Places pick — the coordinates Google returned. It is
+ * kept for **30 consecutive days and then deleted**, because that is Google's own limit on caching
+ * Places latitude/longitude, and it is kept out of the design because the design is sent to the
+ * server and stored in Postgres (`guest_requests.design_json`). Nothing else from Places is stored.
+ *
  * Every write is inside try/catch — a private window, a full quota or blocked site data throws, and
  * the page must still work, just without remembering. What comes back is read through
  * `upgradeGuestDesign` (a v1 document is upgraded) and then checked with the same zod schema the API
- * uses, so a stale or hand-edited value is dropped instead of crashing a step later.
+ * uses, so a stale or hand-edited value is dropped instead of crashing a step later. The wind record
+ * is checked with its own zod schema, and a broken one is deleted rather than shown.
  *
- * Nothing here is sent anywhere. The design leaves the browser only when the guest presses Send.
+ * The design, the wind record and the contact fields stay on this device. The design leaves the
+ * browser only when the guest presses Send; the contact fields never do until then.
  */
 
 import { useSyncExternalStore } from 'react';
 import { guestDesignSchema, guestSourceSchema } from '@sq/contracts';
 import { mobileE164 } from './mobile';
+import { clearSiteGeo, readSiteGeo, writeSiteGeo } from './siteGeo';
 import { openTools, type ToolsGroupId } from './panels';
 import type { GuestBuildingTypeSpec, GuestDesignInput } from '@sq/core/domain';
 import { guestDesignFromType, refitGuestOpenings, upgradeGuestDesign, type GuestSite, type GuestWindRegion } from '@sq/core/domain';
@@ -434,11 +443,20 @@ export function hydrate(types: readonly GuestBuildingTypeSpec[] | null): void {
   if (design !== null && type !== undefined) design = refitGuestOpenings(design, type).design;
   step = allowedStep(step, design, type, state.contact);
   window.history.replaceState({ step }, '', urlWithStep(step));
+  /*
+   * The wind region the page was showing before the reload.
+   *
+   * It lives in its own storage key (`siteGeo.ts`) because the design is what travels to the server at
+   * Send: coordinates are allowed in a cache for 30 days and nowhere near `guest_requests`. A record
+   * for another address, or one older than 30 days, answers `null` and is deleted.
+   */
+  const remembered = design?.site === undefined ? null : readSiteGeo(window.localStorage, design.site);
   state = {
     ...state,
     design,
     step,
     source,
+    estimate: remembered?.region ?? null,
     ready: true,
     assistantOffered,
     revisionOf: fromSaved ? saved.revisionOf : null,
@@ -488,13 +506,26 @@ export function chooseType(type: GuestBuildingTypeSpec): void {
   set({ design, designSeen: false });
 }
 
-/** Record the estimated wind region the address lookup answered (step ① shows it, step ② reuses it). */
-export function setEstimate(region: GuestWindRegion | null): void {
+/**
+ * Record the estimated wind region the address lookup answered (step ① shows it, step ② reuses it).
+ *
+ * `coords` is passed for a Places pick and kept in the 30-day cache; a suburb pick has none. The
+ * record is keyed to the current address, so a later pick replaces it and a mismatch is ignored.
+ */
+export function setEstimate(region: GuestWindRegion | null, coords?: { lat: number; lng: number }): void {
+  const site = state.design?.site;
+  if (site !== undefined) writeSiteGeo(window.localStorage, site, region, coords);
   set({ estimate: region });
 }
 
 /** Set or clear the site address. Used by ①'s single address field. */
 export function setSite(site: GuestSite | undefined): void {
+  /*
+   * The cached region belongs to the address that produced it. Any address change drops it before the
+   * new one is set, so a record can never outlive the address it describes — Google's 30-day cache is
+   * keyed to the place, and a different place is a different record.
+   */
+  clearSiteGeo(window.localStorage);
   updateDesign((design) => {
     if (site !== undefined) return { ...design, site };
     const next = { ...design };

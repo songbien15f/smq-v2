@@ -56,3 +56,6 @@ start/tunnel-urls.txt
 
 # Private notes with live keys — never commit
 note_private_ignore/
+tools/wind-suburb/in/
+tools/wind-suburb/.venv/
+tools/wind-suburb/out/

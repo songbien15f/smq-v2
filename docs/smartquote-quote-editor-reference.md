@@ -140,6 +140,22 @@ Từ 2026-11-24, **một cổng duy nhất** cho bước ②③: `stepLocked` d�
 - Hộp wind region nằm cạnh địa chỉ đã chọn (không phải cạnh ô tìm), ẩn khi đang Change; `setSite(undefined)`
   xoá luôn `estimate` để không còn số của địa chỉ cũ.
 
+**Vùng gió: nguồn cho cả hai chế độ, và lưu 30 ngày (2026-12-02).**
+
+- **Chế độ street:** API tra Places Details, ước vùng từ toạ độ bằng `estimateWindRegion` (bảng rút gọn
+  GA, lề 0,08°), rồi trả `windRegion` **và `lat`/`lng`** cho trang. Toạ độ không vào `design`.
+- **Chế độ suburb:** danh sách `country_surburb` của sách giá không có toạ độ; API trả thêm `windRegion`
+  tra từ bảng offline **ABS SAL 2021 × GA** (`@sq/core/suburbs`, sinh bởi `tools/wind-suburb/build.py`,
+  lề 2 km quanh mỗi polygon suburb; suburb vắt hai vùng → `null`). Suburb không có chữ thì hộp gió vẫn
+  chỉ nói "Wind region · … · Indicative — an estimator confirms".
+- **Lưu qua F5:** khoá riêng `sq.guest.siteGeo = { key, lat?, lng?, region, savedAt }`. `key` là
+  `placeId` (street) hoặc `SUBURB|STATE|POSTCODE` (suburb). Trang chỉ khôi phục khi key khớp địa chỉ
+  trong `design.site` **và** `savedAt` chưa quá **30 ngày liên tục** (giới hạn cache lat/lng của Google
+  Places, §15.3); quá hạn thì xoá khoá và hộp gió không có chữ. Đổi/xoá địa chỉ xoá khoá.
+- **Lúc Send, server tự tính lại**, không tin vùng hay toạ độ từ trình duyệt: có `placeId` thì như cũ,
+  không có thì `estimateSuburbWindRegion(suburb, state)`. `design.site` là schema `strict()` nên một
+  `lat`/`lng` lọt vào sẽ bị **từ chối** (422), không được lọc bỏ.
+
 ### 3.6 Trợ lý Guest — nhập bằng giọng nói (STT)
 
 Khách bấm mic trong khung "Shed Assistant", nói một câu về shed; server chuyển thành chữ. Điểm cốt lõi:

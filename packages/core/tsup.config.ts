@@ -25,6 +25,9 @@ export default defineConfig({
     // The platform logo. Separate because it touches `node:fs`, which a browser bundle must not
     // reach through the root barrel.
     'branding/index': 'src/lib/branding/index.ts',
+    // The offline suburb → wind-region table. Separate for the same reason: it is ~347 KB of data the
+    // Guest page's browser bundle must not receive through `domain`.
+    'suburbs/index': 'src/domain/suburbs.ts',
   },
   format: ['esm'],
   target: 'esnext',

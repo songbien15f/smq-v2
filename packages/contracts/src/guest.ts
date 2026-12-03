@@ -345,11 +345,22 @@ export interface GuestPlaceDetails {
   state: (typeof AU_STATES)[number];
   postcode: string;
   /**
+   * Latitude/longitude of the address, for the page's own 30-day cache.
+   *
+   * Google's Service Specific Terms (§15.3, Places API) permit caching Places latitude/longitude for
+   * **up to 30 consecutive calendar days**, after which they must be deleted; the page enforces that
+   * in its own storage key (`sq.guest.siteGeo`), separate from the design. They are returned because
+   * a reload must be able to answer the wind box without another Places call — and they are **never
+   * written into the design**, which is what travels to the server at Send and is stored in Postgres:
+   * `guestSiteSchema` is `strict()` and refuses them.
+   */
+  lat: number;
+  lng: number;
+  /**
    * Wind region estimated from the place's coordinates (Q3, S2).
    *
    * `null` means the address is near a region boundary or could not be placed; the page then
-   * says "Wind region confirmed in your quote". Coordinates themselves never leave the server:
-   * Google's policy allows storing the place ID only, and the region is a derived value.
+   * says "Wind region confirmed in your quote".
    */
   windRegion?: 'A' | 'B' | 'C' | 'D' | null;
 }
@@ -359,6 +370,13 @@ export interface GuestSuburb {
   suburb: string;
   state: string;
   postcode: string;
+  /**
+   * Wind region for this suburb, from the offline ABS/GA table (5b).
+   *
+   * `null` when the suburb straddles a region boundary, has no polygon, or the name cannot be
+   * matched; the page then says "Wind region confirmed in your quote".
+   */
+  windRegion?: 'A' | 'B' | 'C' | 'D' | null;
 }
 
 /** `GET /public/guest/places/autocomplete` — at most five. */

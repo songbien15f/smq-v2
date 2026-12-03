@@ -142,7 +142,8 @@ export function AddressPanel({
       placeId: d.placeId,
     };
     setSite(next);
-    setEstimate(d.windRegion ?? null);
+    // Coordinates go with the region into the page's 30-day cache, never into the design.
+    setEstimate(d.windRegion ?? null, { lat: d.lat, lng: d.lng });
     setEditing(false);
     setPickError(null);
     setAnnounce(`${addressLine(next)} selected.`);
@@ -156,8 +157,11 @@ export function AddressPanel({
     }
     const next: GuestSite = { suburb: s.suburb, state: s.state, postcode: s.postcode };
     setSite(next);
-    // The suburb list carries no coordinates, so no estimate: the wind box says "an estimator confirms".
-    setEstimate(null);
+    /*
+     * The suburb list carries no coordinates, so the API answers the region from its offline ABS/GA
+     * table (5b). No coordinates go into the 30-day cache either — there are none to keep.
+     */
+    setEstimate(s.windRegion ?? null);
     setEditing(false);
     setPickError(null);
     setAnnounce(`${s.suburb}, ${s.state} ${s.postcode} selected.`);

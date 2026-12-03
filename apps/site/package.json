@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "node ../../scripts/next-port.mjs start SITE_PORT 3063",
     "typecheck": "tsc --noEmit",
-    "clean": "rimraf .next .turbo"
+    "clean": "rimraf .next .turbo",
+    "test": "vitest run"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",
@@ -20,7 +21,8 @@
     "next": "16.4.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "three": "0.186.1"
+    "three": "0.186.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",
@@ -30,6 +32,7 @@
     "@types/three": "0.186.0",
     "rimraf": "6.1.2",
     "tailwindcss": "4.3.3",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vitest": "5.0.5"
   }
 }

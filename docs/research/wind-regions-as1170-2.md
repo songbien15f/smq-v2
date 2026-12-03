@@ -113,3 +113,64 @@ không hiện m/s."*
 `ga_windregions.zip` (18,3 MB) và `ga_windspec.pdf` (289 KB) nằm ở gốc repo, **chưa xoá**. Chúng
 là đầu vào của bảng rút gọn; xoá được nếu không cần tái lập. Không được commit (đã có trong
 `.gitignore` chưa: **chưa kiểm tra**).
+
+
+## 6. Đợt 5 (02/12): lưu 30 ngày và bảng suburb
+
+### 6.1 Điều khoản Google về toạ độ (đã mở trang chính thức)
+
+Nguồn: <https://cloud.google.com/maps-platform/terms/maps-service-terms> — *Google Maps Platform
+Service Specific Terms*, mục **15. Places API (Legacy and New)**. Mở ngày 2026-12-02, trích nguyên văn:
+
+> **15.3 Caching.** Customer may temporarily cache latitude and longitude values from the Places API
+> for up to 30 consecutive calendar days, after which Customer must delete the cached latitude and
+> longitude values.
+
+Mục **3. Google ID Caching** của cùng trang cho phép cache *Google ID values*, ví dụ `place_id` từ
+Places API, "in accordance with its Documentation". Trang này **không** nói Place ID được lưu vô thời
+hạn — câu "vô thời hạn" phải đọc từ tài liệu Places API, không phải từ Service Specific Terms. Bảng
+trên chỉ khẳng định điều mở được: **lat/lng giữ tối đa 30 ngày liên tục, sau đó phải xoá**; `placeId`
+được phép cache.
+
+Hệ quả đã áp trong code: trang Guest giữ `{ key, lat?, lng?, region, savedAt }` trong khoá
+`sq.guest.siteGeo`, xoá khi quá 30 ngày hoặc khi đổi địa chỉ; **toạ độ không bao giờ vào `design`**
+(`guestSiteSchema` là `strict()` nên API từ chối, không lọc bỏ) và do đó không vào Postgres.
+
+### 6.2 Nguồn cho bảng suburb → vùng (5b)
+
+| Dữ liệu | Nguồn | Kích thước | Ngày tải |
+|---|---|---|---|
+| ABS ASGS Ed 3, *Suburbs and Localities (SAL) 2021*, GDA2020 | <https://www.abs.gov.au/statistics/standards/australian-statistical-geography-standard-asgs/edition-3-july-2021-june-2026/access-and-downloads/digital-boundary-files/SAL_2021_AUST_GDA2020_SHP.zip> | 99,24 MB | 2026-12-02 |
+| GA *1170.2 Wind Regions for Australia* (`as1170windzones.shp`) | <https://data.gov.au/data/dataset/1170-2-wind-regions-for-australia> (tài nguyên ZIP `146359_01_0.zip`) | 18,3 MB | 2026-12-02 |
+
+ABS: **CC BY 4.0**, ghi công ở `docs/KNOWN-DEVIATIONS.md` và trong header file sinh. GA: "Licence:
+Not Specified" (như mục 1).
+
+### 6.3 Quy tắc và số liệu (sinh bởi `tools/wind-suburb/build.py`)
+
+- Gộp mã GA: A0–A5 → A, B1/B2 → B, C, D.
+- Mỗi polygon SAL đơn giản hoá ~55 m rồi so với **từng vùng với lề 2 km** (phép đo khoảng cách —
+  tương đương buffer 2 km rồi xét phần chạm; buffer từng polygon chạy quá chậm nên đổi cách, cùng
+  kết quả về mặt lựa chọn). Chạm đúng một chữ → chữ đó; từ hai chữ → null; không chạm (biển/ngoài
+  mọi vùng) → null.
+- Tên: viết hoa, trim, bỏ hậu tố "(Vic.)"/"(NSW)"; tên trùng trong một state → null.
+
+Kết quả lần chạy 2026-12-02:
+
+| Số liệu | Giá trị |
+|---|---|
+| Polygon SAL có đúng một chữ vùng | **14 618** |
+| SAL vắt ranh giới (≥ 2 chữ) → null | **433** |
+| SAL trùng tên trong một state → null | **290** |
+| SAL không chạm vùng nào → null | **0** |
+| Dòng `country_surburb` | **15 956** |
+| Khớp được với SAL | **14 749** |
+| Có chữ vùng | **14 198** |
+| Có trong SAL nhưng null (vắt ranh giới/trùng tên) | **551** |
+| Không tìm thấy tên trong SAL | **1 207** |
+
+Đối chiếu 20 thị trấn trong comment `windRegionData.ts` (bảng suburb theo polygon chứa toạ độ thị
+trấn vs `estimateWindRegion` tại toạ độ): **20/20 khớp, 0 lệch** — Brisbane B, Sydney A, Melbourne A,
+Perth A, Darwin C, Cairns C, Hobart A, Adelaide A, Alice Springs A, Townsville C, Port Hedland D,
+Toowoomba B, Bundaberg C, Rockhampton C, Canberra A, Bathurst A, Wagga Wagga A, Ballarat A,
+Kalgoorlie A, Broken Hill A. (Chi tiết từng ca: `tools/wind-suburb/check.ts`.)

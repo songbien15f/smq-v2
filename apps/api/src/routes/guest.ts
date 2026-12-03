@@ -98,6 +98,8 @@ import {
   runAssistantTurn,
 } from '../lib/guestAssistant.js';
 import { repairTranscript, resolveAiConfig, transcribe } from '../lib/ai/index.js';
+// The suburb table is its own entry: re-exporting it from `domain` put 225 KB of data in the browser.
+import { estimateSuburbWindRegion } from '@sq/core/suburbs';
 import { isShedTopic, normaliseShedTranscript, numberWarnings, shedRepairPrompt, shedSttPrompt } from '../lib/guestVoice.js';
 import { upgradeGuestDesign } from '@sq/core/domain';
 
@@ -326,7 +328,14 @@ export function registerGuest(
      * disagreeing. `windRegionFor` answers `null` when it cannot place the address; that is the
      * honest answer and it is what the page says too.
      */
-    const region = await windRegionFor(body.design.site.placeId, request.log);
+    /*
+     * 5b: a suburb-list pick has no place id, so the address cannot be resolved through Places. The
+     * offline ABS/GA table answers instead — the same kind of estimate, from a table the API owns.
+     */
+    const region =
+      body.design.site.placeId === undefined || body.design.site.placeId === ''
+        ? estimateSuburbWindRegion(body.design.site.suburb, body.design.site.state)
+        : await windRegionFor(body.design.site.placeId, request.log);
     const estimate = guestSiteEstimate({ region, enclosure: type.config.enclosure, mode: type.config.mode });
     const flags = guestReviewFlags(body.design, type);
 
@@ -805,6 +814,7 @@ export function registerGuest(
         suburb: row.name,
         state: row.state,
         postcode: postcode(row.code),
+        windRegion: estimateSuburbWindRegion(row.name, row.state),
       }));
       const data: GuestSuburbsResponse = { suburbs };
       return sendOk(reply, data);

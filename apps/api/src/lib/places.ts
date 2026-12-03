@@ -50,9 +50,10 @@ export interface ResolvedAddress {
   /**
    * The place's coordinates, when the caller asked for them.
    *
-   * Used to estimate a wind region (plan G-a2 S2) and **never stored or sent to a browser**:
-   * Google's Places policy allows keeping the place ID only. Members of this interface are
-   * internal to the server.
+   * They estimate a wind region (plan G-a2 S2), and the Guest page keeps them for at most **30
+   * consecutive days** in its own storage key — Google's Service Specific Terms §15.3 allows caching
+   * Places latitude/longitude no longer than that. They are never written into the design, which is
+   * what is stored in `guest_requests`.
    */
   lat?: number;
   lng?: number;

@@ -38,6 +38,10 @@
     "./branding": {
       "types": "./dist/branding/index.d.ts",
       "default": "./dist/branding/index.js"
+    },
+    "./suburbs": {
+      "types": "./dist/suburbs/index.d.ts",
+      "default": "./dist/suburbs/index.js"
     }
   },
   "files": [

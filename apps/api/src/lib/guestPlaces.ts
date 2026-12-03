@@ -223,16 +223,24 @@ export async function allowDetails(
  * Australian site (no suburb, no four-digit postcode, or a state code outside the eight). `null`
  * means "type it yourself", which is better than a half-filled form that fails at Send.
  *
- * The wind region is **derived from the coordinates and then thrown away**: the coordinates
- * themselves are not part of the answer (Google's policy allows storing the place ID only), so the
- * browser receives a letter and no location.
+ * The wind region and the **coordinates** are both part of the answer. The Guest page keeps them for
+ * at most **30 consecutive days** (Google's Service Specific Terms §15.3 allows caching Places
+ * latitude/longitude no longer) in a storage key of its own — never in the design, which is sent to
+ * the server at Send and stored in Postgres. The design's `site` schema is `strict()`, so a coordinate
+ * that reached it would be refused rather than stored.
  */
 export function toGuestPlaceDetails(
   placeId: string,
   address: ResolvedAddress | null,
   estimateRegion: (lat: number, lng: number) => GuestWindRegion | null = estimateWindRegion,
 ): GuestPlaceDetails | null {
-  if (address === null) return null;
+  /*
+   * Coordinates are required, not decorative: without them there is no region to show and nothing
+   * for the page's 30-day cache to keep. Google returns `geometry.location` for every resolved
+   * Australian street address; a place without one is treated as unusable ("type it yourself"), the
+   * same answer as a place with no suburb.
+   */
+  if (address === null || address.lat === undefined || address.lng === undefined) return null;
   const state = AU_STATES.find((code) => code === address.state.toUpperCase());
   if (state === undefined || address.suburb === '' || !/^\d{4}$/.test(address.postcode)) return null;
   const windRegion =
@@ -243,6 +251,8 @@ export function toGuestPlaceDetails(
     suburb: address.suburb,
     state,
     postcode: address.postcode,
+    lat: address.lat,
+    lng: address.lng,
     windRegion,
   };
 }
