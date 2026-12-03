@@ -13,10 +13,12 @@
  * shape of its own, which is what keeps the drawing and the bill describing one building.
  */
 
-export { ShedViewer, cameraFrameFor, Shed3D, AnyPart } from './ShedViewer';
+export { ShedViewer, cameraFrameFor, viewFrameFor, Shed3D, AnyPart } from './ShedViewer';
 export { buildWallShape, buildOptionMeshes } from './Shed3D';
-export type { OptionMesh } from './Shed3D';
-export type { ShedViewerProps, CameraFrame } from './ShedViewer';
+export type { OptionMesh, ViewMode } from './Shed3D';
+export type { ShedViewerProps, CameraFrame, CameraView } from './ShedViewer';
+export { Dimensions3D, DimensionLabels } from './Dimensions3D';
+export type { DimensionLabel, DimensionAnchor } from './Dimensions3D';
 export { useContainerSize } from './useContainerSize';
 export { useMediaQuery, DESKTOP_QUERY } from './useMediaQuery';
 export { useRoofSheetingTexture, useSheetingTexture } from './useSheetingTexture';

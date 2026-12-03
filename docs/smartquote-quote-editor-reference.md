@@ -1468,6 +1468,35 @@ tính từ góc dọc làm nhà 24 m tràn hai mép. `cameraFrameFor` lấy **n�
 nên đúng ở mọi aspect; `__tests__/cameraFrame.test.ts` chiếu 8 góc nhà qua `PerspectiveCamera` thật và
 khẳng định cả 8 nằm trong NDC, cho 4 kích thước nhà × 2 aspect.
 
+### Toolbar 3D trang Guest (02/12)
+
+Trang Guest (`apps/site`, bước ② Building) có bốn nút 3D, chỉ sống ở tab **3D model** và giữ chỗ
+(hidden) ở tab 2D:
+
+| Nút | Loại | Nội dung |
+|---|---|---|
+| **View mode** | chọn 1 trong 3 (`menuitemradio`, dấu tích) | Full · No roof · **Frame** — Frame bỏ mái, barge, máng, cả 4 tấm tường, gable end, base/corner trim, phụ kiện cửa và option mesh; giữ sàn, cột, kèo, knee brace/gusset, mullion, purlin/girt (nếu có), giằng gió |
+| **Elevations** | lệnh camera (`menuitem`, không tích) | Front · Left · Back · Right · Plan (top) |
+| **Dimensions** | bật/tắt (`aria-pressed`) | Span, Length, Eave, Ridge (skillion: "High side") |
+| **Reset view** | lệnh | về góc 3/4, **giữ** view mode và dimensions |
+
+Hướng của Elevations theo **tên tường Guest** đang hiện trên 2D, không theo bảng
+`ELEVATION_ORDER` của desktop: Front nhìn vào tường `front` từ `z < 0`; Left từ `x < 0`; Back từ
+`z > length`; Right từ `x > span`; Plan nhìn thẳng xuống với **tường Front ở cạnh trên** và `+x` sang
+phải (giống `GuestPlan`). Camera vẫn là phối cảnh, không phải orthographic; mỗi mặt được nâng mắt
+`distance × tan(0.02)` để góc polar đúng bằng `maxPolarAngle` của `OrbitControls`.
+
+Phần viewer: `packages/viewer3d/src/camera.ts` `viewFrameFor` (home = `cameraFrameFor`; top cộng thêm
+chiều cao đỉnh để mái không ra ngoài khung), `ShedViewer` nhận `viewMode`/`cameraView`/
+`cameraRequest`/`showDimensions`/`formatLength` — **đều tuỳ chọn**, dealer không truyền nên hình y
+hệt trước. `Shed3D` nhận `ViewMode` và chỉ khi `frame` mới bỏ tường + phụ kiện cửa + option
+(`structureParts` nhận `showCladding: false`). Dimensions vẽ bằng drei `<Line>`, nhãn là lớp DOM của
+viewer (không dùng `<Html>`: nó unmount React root giữa render và ném lỗi — đo 02/12); lớp nhãn
+`z-index: 10`, menu toolbar `40`.
+
+Báo cáo đầy đủ và ảnh trước/sau: `docs/reports/2026-12-02-guest-3d-toolbar.md`,
+`qa/guest-3d-toolbar-2026-12-02/`.
+
 ## 13. `.vqu` — định dạng cho BOM tool ngoài
 
 Nguồn: `smq-code-smartquote/Modules/Main/SmartQuote.Module.Main/Data/ExportFileVQU.cs`.

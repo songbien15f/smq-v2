@@ -134,37 +134,31 @@ async function main() {
         await page.waitForTimeout(700);
       };
       /*
-       * The roof toggle. Its label is fixed ("Hide roof") since E6; the state is `aria-pressed`, and
-       * `true` means the roof is **hidden**. Reading the attribute rather than the label is what keeps
-       * this honest: the label stopped changing, so a label-based search silently did nothing and the
-       * "roof" and "no roof" shots came out swapped.
+       * The roof, through the View mode menu (2026-12-02). The old "Hide roof" toggle is gone; the
+       * roof is `Full` or `No roof` in a `menuitemradio` group. Reading the checked item — rather than
+       * carrying state in this script — is what keeps a stale run from producing swapped shots, which
+       * happened once with the old toggle.
        */
-      const showRoof = async (on) => {
-        const wantHidden = !on;
-        const before = await page.evaluate(() => {
-          const button = [...document.querySelectorAll('.g-stage-tools button')].find((b) =>
-            /^Hide roof$/.test((b.textContent ?? '').trim()),
-          );
-          return button === undefined ? null : button.getAttribute('aria-pressed') === 'true';
+      const checkedMode = async () => {
+        const button = page.getByRole('button', { name: 'View mode' });
+        if ((await button.getAttribute('aria-expanded')) === 'false') await button.click();
+        const checked = await page.evaluate(() => {
+          const item = document.querySelector('[role="menuitemradio"][aria-checked="true"]');
+          return item === null ? null : (item.textContent ?? '').trim();
         });
-        if (before === null) throw new Error('roof toggle not found');
-        if (before !== wantHidden) {
-          await page.evaluate(() => {
-            const button = [...document.querySelectorAll('.g-stage-tools button')].find((b) =>
-              /^Hide roof$/.test((b.textContent ?? '').trim()),
-            );
-            button?.click();
-          });
+        await page.keyboard.press('Escape');
+        return checked;
+      };
+      const showRoof = async (on) => {
+        const want = on ? 'Full' : 'No roof';
+        if ((await checkedMode()) !== want) {
+          await page.getByRole('button', { name: 'View mode' }).click();
+          await page.getByRole('menuitemradio', { name: want }).click();
           await page.waitForTimeout(700);
         }
-        const after = await page.evaluate(() => {
-          const button = [...document.querySelectorAll('.g-stage-tools button')].find((b) =>
-            /^Hide roof$/.test((b.textContent ?? '').trim()),
-          );
-          return button === undefined ? null : button.getAttribute('aria-pressed') === 'true';
-        });
-        if (after !== wantHidden) {
-          throw new Error(`roof toggle ended in the wrong state: wanted hidden=${wantHidden}, got ${after}`);
+        const after = await checkedMode();
+        if (after !== want) {
+          throw new Error(`view mode ended in the wrong state: wanted ${want}, got ${after}`);
         }
       };
 

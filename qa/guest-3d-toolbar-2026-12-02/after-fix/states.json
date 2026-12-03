@@ -1,0 +1,151 @@
+{
+  "shots": [],
+  "pills": {
+    "full": [
+      {
+        "text": "Span 9.0 m",
+        "x": 498,
+        "y": 665,
+        "w": 85,
+        "h": 23
+      },
+      {
+        "text": "Length 6.0 m",
+        "x": 923,
+        "y": 707,
+        "w": 95,
+        "h": 23
+      },
+      {
+        "text": "Eave 3.0 m",
+        "x": 350,
+        "y": 432,
+        "w": 83,
+        "h": 23
+      },
+      {
+        "text": "Ridge 3.79 m",
+        "x": 558,
+        "y": 632,
+        "w": 96,
+        "h": 23
+      }
+    ],
+    "frame": [
+      {
+        "text": "Span 9.0 m",
+        "x": 498,
+        "y": 665,
+        "w": 85,
+        "h": 23
+      },
+      {
+        "text": "Length 6.0 m",
+        "x": 923,
+        "y": 707,
+        "w": 95,
+        "h": 23
+      },
+      {
+        "text": "Eave 3.0 m",
+        "x": 350,
+        "y": 432,
+        "w": 83,
+        "h": 23
+      },
+      {
+        "text": "Ridge 3.79 m",
+        "x": 558,
+        "y": 632,
+        "w": 96,
+        "h": 23
+      }
+    ],
+    "span12": [
+      {
+        "text": "Span 12.0 m",
+        "x": 528,
+        "y": 636,
+        "w": 93,
+        "h": 23
+      },
+      {
+        "text": "Length 6.0 m",
+        "x": 933,
+        "y": 703,
+        "w": 95,
+        "h": 23
+      },
+      {
+        "text": "Eave 3.0 m",
+        "x": 376,
+        "y": 428,
+        "w": 83,
+        "h": 23
+      },
+      {
+        "text": "Ridge 4.06 m",
+        "x": 580,
+        "y": 606,
+        "w": 96,
+        "h": 23
+      }
+    ],
+    "skillion": [
+      {
+        "text": "Span 9.0 m",
+        "x": 498,
+        "y": 665,
+        "w": 85,
+        "h": 23
+      },
+      {
+        "text": "Length 6.0 m",
+        "x": 923,
+        "y": 707,
+        "w": 95,
+        "h": 23
+      },
+      {
+        "text": "Eave 3.0 m",
+        "x": 350,
+        "y": 432,
+        "w": 83,
+        "h": 23
+      },
+      {
+        "text": "High side 4.59 m",
+        "x": 778,
+        "y": 795,
+        "w": 117,
+        "h": 23
+      }
+    ]
+  },
+  "menu320": [
+    {
+      "left": 24,
+      "right": 204,
+      "width": 180,
+      "inside": true
+    },
+    {
+      "left": 24,
+      "right": 204,
+      "width": 180,
+      "inside": true
+    },
+    {
+      "left": 24,
+      "right": 204,
+      "width": 180,
+      "inside": true
+    }
+  ],
+  "problems": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ]
+}

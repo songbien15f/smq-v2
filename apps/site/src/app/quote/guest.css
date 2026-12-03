@@ -3060,6 +3060,145 @@
   font-size: 13px;
 }
 
+/*
+   The 3D controls: two menus, a toggle and a command. They borrow `.g-stage-btn` so they match the
+   Tools pill, at a size that fits four of them plus two tabs in the stage's toolbar.
+*/
+.g-stage-tools .g-stage-btn {
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 13px;
+  gap: 5px;
+}
+.g-stage-tools .g-stage-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.g-stage-tools .g-stage-btn[aria-pressed='true'] {
+  border-color: var(--g-heading);
+  background: var(--g-ai-bg);
+  color: var(--g-heading);
+}
+.g-stage-tools .g-stage-btn .g-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* A menu's anchor. `position: relative` is what the drop-down is placed against. */
+.g-stage-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.g-stage-menu-chevron {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+}
+/*
+   The drop-down sits above the canvas and above the Dimensions labels: the label layer is `z-index:
+   10` (a plain DOM layer in `ShedViewer`, not drei's `Html`), this menu is 40. It is placed just under
+   its button and is flipped to the right edge by the component when the button plus the menu's width
+   would leave the screen.
+*/
+.g-stage-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 196px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--g-line);
+  border-radius: 12px;
+  background: var(--g-surface);
+  box-shadow: var(--g-shadow);
+}
+.g-stage-menu-left {
+  left: 0;
+}
+.g-stage-menu-right {
+  right: 0;
+}
+.g-stage-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--g-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.g-stage-menu-item:hover,
+.g-stage-menu-item:focus-visible {
+  background: var(--g-surface-2);
+  outline: none;
+}
+.g-stage-menu-item[aria-checked='true'] {
+  color: var(--g-heading);
+}
+.g-stage-menu-tick {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--g-heading);
+}
+.g-stage-menu-tick .g-icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.25;
+}
+.g-stage-menu-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--g-ink-soft);
+}
+.g-stage-menu-icon .g-icon {
+  width: 18px;
+  height: 18px;
+}
+.g-stage-menu-label {
+  flex: 1;
+  min-width: 0;
+}
+
+/*
+   At 390 px four 3D controls, two tabs and "Tools" do not fit with words on them. The 3D controls keep
+   their icon and drop the word; each carries the full word in `aria-label` and `title`, so it is still
+   named for a screen reader and on hover. 44 × 44 is the touch target. This block is after the base
+   rules on purpose — placed before them, the 40 px base rule won on source order.
+*/
+@media (max-width: 479px) {
+  .g-stage-tools .g-stage-btn {
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 9px;
+    justify-content: center;
+  }
+  .g-stage-tools .g-stage-btn .g-icon {
+    display: inline-flex;
+    width: 20px;
+    height: 20px;
+  }
+  .g-stage-tools .g-stage-btn-label,
+  .g-stage-tools .g-stage-menu-chevron {
+    display: none;
+  }
+  /* The menu may be wider than the 44 px button; clamp it into the screen rather than off it. */
+  .g-stage-menu {
+    min-width: 180px;
+    max-width: calc(100vw - 16px);
+  }
+}
+
 /* ------------------------------------------------------------------ Design check chip (G-g S9)
 
    On the stage's summary row since 2026-11-25. Level is never colour alone: each item carries a dot

@@ -290,22 +290,31 @@ test.describe('Guest quote page', () => {
     expect(box.w).toBeGreaterThan(400);
     expect(box.h).toBeGreaterThan(250);
 
-    // "Hide roof" draws a different picture: two frames that differ prove the model is rendered,
-    // because a blank canvas would produce identical bytes.
+    // "No roof" draws a different picture: two frames that differ prove the model is rendered,
+    // because a blank canvas would produce identical bytes. Since 2026-12-02 the roof is lifted off
+    // through the View mode menu instead of a "Hide roof" button; the choice's state is the checked
+    // `menuitemradio`, which is where a choice between three modes belongs.
     const clip = await page.locator('.g-stage-3d').evaluate((el) => {
       const r = el.getBoundingClientRect();
       return { x: Math.round(r.x + 20), y: Math.round(r.y + 20), width: 400, height: 300 };
     });
     const withRoof = await page.screenshot({ clip });
-    const roofToggle = page.getByRole('button', { name: 'Hide roof' });
-    // The label no longer changes ("Hide roof" always); the state moved to aria-pressed, where a
-    // toggle's state belongs (E6, 2026-11-24).
-    await expect(roofToggle).toHaveAttribute('aria-pressed', 'false');
-    await roofToggle.click();
-    await expect(roofToggle).toHaveAttribute('aria-pressed', 'true');
+    const viewMode = page.getByRole('button', { name: 'View mode' });
+    await expect(viewMode).toHaveAttribute('aria-expanded', 'false');
+    await viewMode.click();
+    await expect(viewMode).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('menuitemradio', { name: 'Full' })).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('menuitemradio', { name: 'No roof' }).click();
+    await expect(viewMode).toHaveAttribute('aria-expanded', 'false');
     await page.waitForTimeout(600);
     const withoutRoof = await page.screenshot({ clip });
     expect(Buffer.compare(withRoof, withoutRoof)).not.toBe(0);
+
+    // Re-opening the menu shows the choice that is in effect, and the button's name never changes.
+    await viewMode.click();
+    await expect(page.getByRole('menuitemradio', { name: 'No roof' })).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await expect(viewMode).toHaveAttribute('aria-expanded', 'false');
 
     // The 2D plan is still one click away and still draws.
     await page.getByRole('tab', { name: '2D plan' }).click();

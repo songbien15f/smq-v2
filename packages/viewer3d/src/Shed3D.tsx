@@ -219,9 +219,22 @@ export function buildWallShape(wall: WallGeometry): THREE.Shape {
  * frame with the camera standing still. The dependencies below are the four numbers, so a rebuild
  * happens when the building changes and not when the parent happens to render.
  */
+/**
+ * What `Shed3D` draws.
+ *
+ * - `full` — the whole building, as a quote renders it.
+ * - `no-roof` — the roof, barge and gutter lifted off; walls, door hardware and the frame stay.
+ * - `frame` — the frame alone: no walls, no door hardware, no trim, no options, no roof.
+ *
+ * The frame keeps the slab, columns, rafters, knee braces and gussets, mullions, purlins, girts and
+ * wind bracing — everything that is structure. It is the view a builder reads a quote's frame from.
+ */
+export type ViewMode = 'full' | 'no-roof' | 'frame';
+
 export function Shed3D({
   config,
   showRoof = true,
+  viewMode,
   frameRows = null,
   kneeBrace = null,
   infill = null,
@@ -229,6 +242,11 @@ export function Shed3D({
   config: DimensionedShed;
   /** Hide the roof (and its trim) to look inside. Walls, frame and openings stay. */
   showRoof?: boolean;
+  /**
+   * What to draw. Optional: when absent it is derived from `showRoof` as `'full' | 'no-roof'`, so the
+   * dealer's existing call sites are unchanged.
+   */
+  viewMode?: ViewMode;
   /**
    * Purlin and girt row counts and spacings from the last evaluation, or `null` before there is one.
    *
@@ -265,6 +283,14 @@ export function Shed3D({
   const walls = useMemo(() => buildWallGeometries(config), [config]);
   const optionMeshes = useMemo(() => buildOptionMeshes(config), [config]);
 
+  /*
+   * `showRoof` still decides the roof for a caller that passes only that (the dealer); `viewMode`
+   * decides everything else and the roof when it is given.
+   */
+  const mode: ViewMode = viewMode ?? (showRoof ? 'full' : 'no-roof');
+  const drawRoof = mode === 'full';
+  const drawCladding = mode !== 'frame';
+
   // Flattened to numbers, so an object with the same contents does not rebuild the scene.
   const purlinRows = frameRows?.purlinRows ?? 0;
   const purlinSpanMm = frameRows?.purlinSpanMm ?? 0;
@@ -274,7 +300,8 @@ export function Shed3D({
   const shell = useMemo(
     () =>
       structureParts(config, {
-        showRoof,
+        showRoof: drawRoof,
+        showCladding: drawCladding,
         frameRows:
           frameRows === null
             ? null
@@ -285,7 +312,8 @@ export function Shed3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the numbers are the objects
     [
       config,
-      showRoof,
+      drawRoof,
+      drawCladding,
       frameRows === null,
       purlinRows,
       purlinSpanMm,
@@ -304,8 +332,11 @@ export function Shed3D({
         size, its 100 mm side standing proud of the ground.
       */}
 
-      {/* Four holed walls, each positioned and rotated by its domain transform. */}
-      {walls.map((wall) => {
+      {/*
+        Four holed walls, each positioned and rotated by its domain transform — and their door
+        hardware. In Frame view there are no walls to cut, so neither is drawn.
+      */}
+      {drawCladding ? walls.map((wall) => {
         const onWall = config.openings.filter((opening) => opening.wall === wall.side);
         return (
           <group
@@ -357,7 +388,7 @@ export function Shed3D({
             })}
           </group>
         );
-      })}
+      }) : null}
 
       {/*
         Frame, slab, roof, trim and gutters: the shell the quote always includes. A roof part takes the
@@ -372,8 +403,9 @@ export function Shed3D({
       ))}
 
       {/* Added objects. Drawn after the roof so a skylight reads as sitting on
-          it rather than being hidden by it. */}
-      {optionMeshes.map((option) => {
+          it rather than being hidden by it. They are cladding and fit-out, not frame, so Frame
+          view leaves them out. */}
+      {drawCladding ? optionMeshes.map((option) => {
         if (option.triangle !== undefined) {
           return <GableInfillMesh key={option.id} option={option} colors={config.colors} />;
         }
@@ -404,7 +436,7 @@ export function Shed3D({
             />
           </mesh>
         );
-      })}
+      }) : null}
     </group>
   );
 }

@@ -1,0 +1,108 @@
+{
+  "design": {
+    "v": 2,
+    "typeId": "garage",
+    "typeVersion": 0,
+    "site": {
+      "suburb": "Ballarat",
+      "state": "VIC",
+      "postcode": "3350"
+    },
+    "building": {
+      "span": 9000,
+      "height": 3000,
+      "pitchDeg": 10,
+      "roof": "gable",
+      "bayWidths": [
+        3000,
+        3000
+      ],
+      "slab": "in_slab",
+      "kneeBrace": "standard",
+      "cladding": "vertical"
+    },
+    "openings": [
+      {
+        "type": "roller_door",
+        "wall": "front",
+        "offset": 3000,
+        "size": {
+          "width": 3000,
+          "height": 2100
+        },
+        "motorised": false
+      }
+    ],
+    "colours": {
+      "walls": "Shale Grey",
+      "roof": "Surfmist",
+      "trim": {
+        "barge": "Surfmist",
+        "gutter": "Surfmist",
+        "downpipe": "Surfmist"
+      }
+    }
+  },
+  "shots": [
+    {
+      "shot": "1-toolbar-1440",
+      "at": "2026-12-02T16:19:27.992Z"
+    },
+    {
+      "shot": "4-viewmode-menu-1440",
+      "at": "2026-12-02T16:19:28.621Z"
+    },
+    {
+      "shot": "2-no-roof-1440",
+      "at": "2026-12-02T16:19:30.444Z"
+    },
+    {
+      "shot": "5-frame-1440",
+      "at": "2026-12-02T16:19:32.112Z"
+    },
+    {
+      "shot": "6-elevations-menu-1440",
+      "at": "2026-12-02T16:19:34.463Z"
+    },
+    {
+      "shot": "7-front-1440",
+      "at": "2026-12-02T16:19:36.066Z"
+    },
+    {
+      "shot": "8-left-1440",
+      "at": "2026-12-02T16:19:37.785Z"
+    },
+    {
+      "shot": "9-back-1440",
+      "at": "2026-12-02T16:19:39.481Z"
+    },
+    {
+      "shot": "10-right-1440",
+      "at": "2026-12-02T16:19:41.198Z"
+    },
+    {
+      "shot": "11-plan-top-1440",
+      "at": "2026-12-02T16:19:42.792Z"
+    },
+    {
+      "shot": "12-dimensions-1440",
+      "at": "2026-12-02T16:19:45.743Z"
+    },
+    {
+      "shot": "13-dimensions-frame-1440",
+      "at": "2026-12-02T16:19:47.546Z"
+    },
+    {
+      "shot": "3-toolbar-390",
+      "at": "2026-12-02T16:19:58.473Z"
+    },
+    {
+      "shot": "14-menu-390",
+      "at": "2026-12-02T16:19:59.029Z"
+    }
+  ],
+  "consoleProblems": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ]
+}

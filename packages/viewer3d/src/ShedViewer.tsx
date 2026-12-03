@@ -21,13 +21,23 @@
  * continuously-redrawing canvas measured ~54 000 draw calls in two idle seconds; this is 0.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { DimensionedShed, FrameRowLayout } from '@sq/core/domain';
-import { cameraFrameFor, FOV, GROUND_SIZE, SHADOW_MAP_SIZE, type CameraFrame } from './camera';
-import { Shed3D } from './Shed3D';
+import {
+  cameraFrameFor,
+  FOV,
+  GROUND_SIZE,
+  POLAR_EPSILON,
+  SHADOW_MAP_SIZE,
+  viewFrameFor,
+  type CameraFrame,
+  type CameraView,
+} from './camera';
+import { Dimensions3D, DimensionLabels, type DimensionLabel } from './Dimensions3D';
+import { Shed3D, type ViewMode } from './Shed3D';
 import { StudioEnvironment } from './StudioEnvironment';
 import { useContainerSize } from './useContainerSize';
 import { DESKTOP_QUERY, useMediaQuery } from './useMediaQuery';
@@ -124,6 +134,29 @@ export interface ShedViewerProps {
   /** Hide the roof (and its trim) to look inside. Walls, frame and openings stay. */
   showRoof?: boolean;
   /**
+   * What to draw: the whole shell, the roof lifted off, or the frame alone (`showCladding: false`).
+   *
+   * Optional, so the dealer — which passes `showRoof` — is unchanged. When it is absent the mode is
+   * derived from `showRoof` exactly as before: `showRoof ? 'full' : 'no-roof'`.
+   */
+  viewMode?: ViewMode;
+  /**
+   * Where the camera looks: the three-quarter `home` view, one wall square on, or straight down.
+   *
+   * `home` is the default, so a caller that does not pass it gets today's camera. The four side views
+   * use the **Guest** wall names (front = the gable end at `z = 0`).
+   */
+  cameraView?: CameraView;
+  /**
+   * Bumped every time a view command is chosen, so choosing the same wall again re-aims after a drag.
+   * The camera itself is not React state, so a changing prop is how the request arrives.
+   */
+  cameraRequest?: number;
+  /** Draw the four site dimensions (span, length, eave, ridge). Default `false`. */
+  showDimensions?: boolean;
+  /** How a millimetre value is written on a dimension label; defaults to `9.00 m`. */
+  formatLength?: (mm: number) => string;
+  /**
    * Purlin and girt rows from the last evaluation, or `null` before there is one.
    *
    * They come from the price book's span table, which a browser never sees, so before an evaluation
@@ -159,6 +192,11 @@ export interface ShedViewerProps {
 export function ShedViewer({
   config,
   showRoof = true,
+  viewMode,
+  cameraView = 'home',
+  cameraRequest = 0,
+  showDimensions = false,
+  formatLength = (mm: number) => `${(mm / 1000).toFixed(2)} m`,
   frameRows = null,
   kneeBrace = null,
   infill = null,
@@ -169,6 +207,18 @@ export function ShedViewer({
 }: ShedViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controlsRef = useRef<OrbitControlsHandle | null>(null);
+  /*
+   * Dimension labels: the anchor is projected inside the canvas each frame and the pill is drawn in
+   * this DOM layer. `Html` was the plan's first choice and was replaced — see `Dimensions3D` — because
+   * it unmounted its own React root mid-render and threw, which this layout avoids entirely.
+   *
+   * The pills are written to directly through `refs`, not through state: a drag moves them every
+   * frame, and a state update would re-render the whole viewer (and its Canvas) at 60 fps for a
+   * half-pixel change. `texts` is the only part that is state — it changes when the building does.
+   */
+  const labelRefs = useRef(new Map<string, HTMLSpanElement>());
+  const lastLabels = useRef<DimensionLabel[]>([]);
+  const [dimensionTexts, setDimensionTexts] = useState<{ id: string; text: string }[]>([]);
   const size = useContainerSize(containerRef);
   /*
    * Shadows are a desktop affordance: a phone then neither pays for the shadow pass nor allocates
@@ -186,9 +236,55 @@ export function ShedViewer({
    */
   const aspect = size.height > 0 ? size.width / size.height : fallbackAspect;
   const frame = useMemo(
-    () => cameraFrameFor(config, aspect),
-    [config.span, config.length, config.height, aspect],
+    () => viewFrameFor(config, cameraView, aspect),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the numbers are the object
+    [config.span, config.length, config.height, config.roofPitchDeg, config.structureType, cameraView, aspect],
   );
+  /*
+   * Orbit limits follow the framing distance as well as the building: a top view or a long wall can
+   * need the camera further away than `extent × 4`, and being unable to zoom out to where the view
+   * already sits would fight the person.
+   */
+  const framingDistance = Math.hypot(
+    frame.position[0] - frame.target[0],
+    frame.position[1] - frame.target[1],
+    frame.position[2] - frame.target[2],
+  );
+  const maxDistance = Math.max(frame.extent * 4, framingDistance * 1.2);
+
+  /** Place the projected labels; runs inside R3F's frame loop, see `DimensionLabels`. */
+  const placeLabels = (labels: DimensionLabel[]) => {
+    lastLabels.current = labels;
+    setDimensionTexts((current) => {
+      const changed =
+        current.length !== labels.length ||
+        labels.some((label, index) => current[index]?.id !== label.id || current[index]?.text !== label.text);
+      return changed ? labels.map(({ id, text }) => ({ id, text })) : current;
+    });
+    for (const label of labels) {
+      const el = labelRefs.current.get(label.id);
+      if (el === undefined) continue;
+      el.style.display = label.visible ? '' : 'none';
+      el.style.left = `${label.x}px`;
+      el.style.top = `${label.y}px`;
+    }
+  };
+
+  /*
+   * The first projection happens before the pills exist (the frame loop runs before React has
+   * rendered the layer), so once they do, write the last known positions into them. Without this the
+   * labels would sit in the corner until the first drag.
+   */
+  useEffect(() => {
+    if (!showDimensions) return;
+    for (const label of lastLabels.current) {
+      const el = labelRefs.current.get(label.id);
+      if (el === undefined) continue;
+      el.style.display = label.visible ? '' : 'none';
+      el.style.left = `${label.x}px`;
+      el.style.top = `${label.y}px`;
+    }
+  }, [dimensionTexts, showDimensions]);
 
   const spanM = config.span / 1000;
   const lengthM = config.length / 1000;
@@ -197,6 +293,13 @@ export function ShedViewer({
   const shadowHalf = frame.extent / 2 + 6;
 
   return (
+    /*
+     * No `position` inline: the Guest page pins this wrapper with `.g-stage-3d > div`
+     * (`position: absolute; inset: 0`), and an inline `relative` overrode it and collapsed the
+     * canvas to its 150 px default (measured 2026-12-02). The dealer positions it from its own CSS.
+     * The dimension-label layer is absolute against whichever of the two applies; it only exists on
+     * the Guest page, where the wrapper is already positioned.
+     */
     <div ref={containerRef} className={className} style={{ width: '100%', height: '100%' }}>
       <Canvas
         shadows={shadowsEnabled}
@@ -257,17 +360,27 @@ export function ShedViewer({
         <Shed3D
           config={config}
           showRoof={showRoof}
+          viewMode={viewMode}
           frameRows={frameRows}
           kneeBrace={kneeBrace}
           infill={infill}
         />
+
+        {showDimensions ? <Dimensions3D config={config} /> : null}
+        {showDimensions ? (
+          <DimensionLabels config={config} formatLength={formatLength} onMove={placeLabels} />
+        ) : null}
 
         {/*
           `resetView` is in the key, so pressing it re-mounts the framing component and re-aims the
           camera even when the building has not changed. The camera is not React state — OrbitControls
           writes straight to it every frame — so a prop is how a "go home" request has to arrive.
         */}
-        <FrameCamera key={resetView} frame={frame} controls={controlsRef} />
+        <FrameCamera
+          key={`${resetView}:${cameraRequest}:${cameraView}`}
+          frame={frame}
+          controls={controlsRef}
+        />
         <QaCamera controls={controlsRef} />
         <OrbitControls
           ref={controlsRef}
@@ -276,17 +389,64 @@ export function ShedViewer({
           dampingFactor={0.08}
           target={frame.target}
           minDistance={Math.max(4, frame.extent * 0.35)}
-          maxDistance={frame.extent * 4}
-          maxPolarAngle={Math.PI / 2 - 0.02}
+          maxDistance={maxDistance}
+          maxPolarAngle={Math.PI / 2 - POLAR_EPSILON}
         />
       </Canvas>
+
+      {/*
+        The labels' own layer: above the canvas, transparent to the pointer so a drag still orbits,
+        and at `z-index: 10` — the Guest toolbar's menus sit at 40, so a menu opened over a label
+        covers it rather than the other way round.
+      */}
+      {showDimensions ? (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            zIndex: 10,
+            overflow: 'hidden',
+          }}
+        >
+          {dimensionTexts.map((label) => (
+              <span
+                key={label.id}
+                ref={(el) => {
+                  if (el === null) labelRefs.current.delete(label.id);
+                  else labelRefs.current.set(label.id, el);
+                }}
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  transform: 'translate(-50%, -50%)',
+                  background: '#ffffff',
+                  color: '#071832',
+                  border: '1px solid #071832',
+                  borderRadius: 999,
+                  padding: '3px 9px',
+                  fontSize: 12,
+                  lineHeight: 1.25,
+                  fontVariantNumeric: 'tabular-nums',
+                  whiteSpace: 'nowrap',
+                  boxShadow: '0 1px 3px rgba(7, 24, 50, 0.18)',
+                }}
+              >
+                {label.text}
+              </span>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /* Re-exported so a caller that wants a different layout can read the same numbers. */
-export { cameraFrameFor } from './camera';
-export type { CameraFrame } from './camera';
+export { cameraFrameFor, viewFrameFor } from './camera';
+export type { CameraFrame, CameraView } from './camera';
+export type { ViewMode } from './Shed3D';
 export { Shed3D } from './Shed3D';
 export { AnyPart } from './PartMesh';
 export { useContainerSize } from './useContainerSize';

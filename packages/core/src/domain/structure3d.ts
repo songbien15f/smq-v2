@@ -1513,10 +1513,21 @@ export function purlinAndGirtParts(
  *
  * The **cladding trim** (base, corners) is wall trim, not roof trim: it stays when the roof is lifted
  * off, the same way the gable ends do. `bargeParts` is roof-edge trim and goes with the roof.
+ *
+ * `showCladding: false` lifts the walls too, for the Guest page's Frame view: the gable ends and
+ * the base and corner trim go, and what remains is slab, frame, purlins, girts, bracing and
+ * mullions. It defaults to true, so a caller that does not pass it gets the parts it always got.
  */
 /** What the shell needs beyond the building: the rows, and what the caller knows about the frame. */
 export interface ShellOptions {
   showRoof: boolean;
+  /**
+   * Whether the walls are drawn: gable ends, base trim, corner trim. Defaults to true.
+   *
+   * `false` is the Frame view — the building's frame alone. The four wall sheets and door hardware
+   * are the renderer's, not this function's; `Shed3D` skips them on the same flag.
+   */
+  showCladding?: boolean;
   frameRows: FrameRowLayout | null;
   /**
    * Whether the design has knee braces.
@@ -1549,13 +1560,19 @@ export function structureParts(shed: DimensionedShed, options: ShellOptions): St
     ...purlinAndGirtParts(shed, options.frameRows),
     // Bracing is frame, not roof: it stays when the roof is lifted off.
     ...bracingParts(shed, roof, plan),
-    // Gable ends are walls, not roof: they stay when the roof is hidden, the way a real building
-    // reads from underneath.
-    ...gableEndParts(shed, roof, 'front'),
-    ...gableEndParts(shed, roof, 'back'),
-    ...baseTrimParts(shed),
-    ...cornerTrimParts(shed),
   ];
+
+  // Gable ends and the base/corner trim are walls, not roof: they stay when the roof is hidden,
+  // the way a real building reads from underneath. They go only when the walls themselves are
+  // lifted off (Frame view).
+  if (options.showCladding !== false) {
+    parts.push(
+      ...gableEndParts(shed, roof, 'front'),
+      ...gableEndParts(shed, roof, 'back'),
+      ...baseTrimParts(shed),
+      ...cornerTrimParts(shed),
+    );
+  }
 
   if (options.showRoof) {
     parts.push(...roofParts(shed, roof), ...bargeParts(shed, roof), ...gutterParts(shed, roof));

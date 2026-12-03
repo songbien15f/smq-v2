@@ -10,18 +10,50 @@ import {
   type GuestBuildingTypeSpec,
   type GuestDesignInput,
 } from '@sq/core/domain';
+import type { CameraView, ViewMode } from '@sq/viewer3d';
 import { metresLabel, shedOf } from '../designOps';
 import { useGuest } from '../store';
 import { closeTools, openTools, usePanels } from '../panels';
 import { DesignCheckChip } from './DesignCheckChip';
 import { GuestPlan } from './GuestPlan';
-import { IconList, IconWind } from './icons';
+import { StageMenu } from './StageMenu';
+import {
+  IconElevationFacing,
+  IconFrame,
+  IconLayers,
+  IconList,
+  IconNoRoof,
+  IconPlanTop,
+  IconRestart,
+  IconRuler,
+  IconWind,
+} from './icons';
 
 type View = '2d' | '3d';
 
 const VIEWS: { id: View; label: string }[] = [
   { id: '2d', label: '2D plan' },
   { id: '3d', label: '3D model' },
+];
+
+/** What the model draws. The labels are the menu's own; `id` is the viewer's `ViewMode`. */
+const VIEW_MODES: { id: ViewMode; label: string; icon: React.ReactNode }[] = [
+  { id: 'full', label: 'Full', icon: <IconLayers /> },
+  { id: 'no-roof', label: 'No roof', icon: <IconNoRoof /> },
+  { id: 'frame', label: 'Frame', icon: <IconFrame /> },
+];
+
+/**
+ * The camera commands, in the order the plan lists them. `id` is the viewer's `CameraView`; the labels
+ * use the **Guest** wall names, which are the ones the 2D plan shows (front = the wall along the plan's
+ * top edge, at `z = 0`; left = the wall down its left edge, at `x = 0`).
+ */
+const ELEVATIONS: { id: Exclude<CameraView, 'home'>; label: string; icon: React.ReactNode }[] = [
+  { id: 'front', label: 'Front', icon: <IconElevationFacing side="front" /> },
+  { id: 'left', label: 'Left', icon: <IconElevationFacing side="left" /> },
+  { id: 'back', label: 'Back', icon: <IconElevationFacing side="back" /> },
+  { id: 'right', label: 'Right', icon: <IconElevationFacing side="right" /> },
+  { id: 'top', label: 'Plan (top)', icon: <IconPlanTop /> },
 ];
 
 /**
@@ -54,6 +86,22 @@ function webglAvailable(): boolean {
 /**
  * Step ②'s stage: the 2D plan or the 3D model, and a row of chips that sum the design up.
  *
+ * ## The 3D toolbar
+ *
+ * Two view tabs, then four 3D controls that read left to right the way a person inspects a building:
+ *
+ *   - **View mode** — Full, No roof (the roof and its trim lifted off), Frame (walls, roof, doors and
+ *     trim gone; slab, columns, rafters, braces, mullions, purlins, girts and bracing left).
+ *   - **Elevations** — Front, Left, Back, Right, Plan (top). A camera command, not a mode: it points
+ *     the camera at that wall and the guest is free to orbit again afterwards, which is why the menu
+ *     carries no tick.
+ *   - **Dimensions** — a toggle that draws span, length, eave and ridge on the model.
+ *   - **Reset view** — back to the opening three-quarter view, keeping the view mode and dimensions.
+ *
+ * The four sit in `.g-stage-tools` and keep their place (hidden) on the 2D tab, so the toolbar does not
+ * move a row when the visitor switches views; the chosen view mode and the dimensions survive the switch
+ * because they are state here rather than in the viewer.
+ *
  * ## 3D is the default tab when the machine supports it (plan S8)
  *
  * The camera and the plan show the same building, so the model is the honest default. A browser
@@ -69,7 +117,7 @@ function webglAvailable(): boolean {
  * ## Reduced motion
  *
  * Nothing spins. The model only moves when a person drags it, and `ShedViewer`'s `frameloop="demand"`
- * means a still picture costs no frames at all.
+ * means a still picture costs no frames at all. An Elevations choice jumps the camera with no tween.
  */
 export function Stage({ design, type }: { design: GuestDesignInput; type: GuestBuildingTypeSpec }) {
   /*
@@ -79,8 +127,13 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
    */
   const [view, setView] = useState<View>('2d');
   const [webgl, setWebgl] = useState<boolean | null>(null);
-  const [showRoof, setShowRoof] = useState(true);
-  const [resetView, setResetView] = useState(0);
+  const [viewMode, setViewMode] = useState<ViewMode>('full');
+  const [cameraView, setCameraView] = useState<CameraView>('home');
+  /** Bumped by every view command, so choosing the same wall again re-aims after a drag. */
+  const [cameraRequest, setCameraRequest] = useState(0);
+  const [showDims, setShowDims] = useState(false);
+  /** Only one menu is open at a time; `null` is both closed. */
+  const [menu, setMenu] = useState<'view' | 'elevations' | null>(null);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const region = useGuest((s) => s.estimate);
   const bp = usePanels((s) => s.bp);
@@ -97,6 +150,7 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
 
   const shed = shedOf(design, type);
   const ridge = shed === null ? null : ridgeHeightMm(shed);
+  const toolsOn = view === '3d' && config !== null;
 
   const onKey = (e: React.KeyboardEvent, i: number) => {
     const n = VIEWS.length;
@@ -114,6 +168,12 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
     e.preventDefault();
     setView(VIEWS[next]!.id);
     tabs.current[next]?.focus();
+  };
+
+  /** An Elevations choice: point the camera, and let a second choice of the same wall re-aim. */
+  const goTo = (id: string) => {
+    setCameraView(id as CameraView);
+    setCameraRequest((n) => n + 1);
   };
 
   return (
@@ -139,37 +199,64 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
           </button>
         ))}
         {/*
-          The 3D switches hold their place on the 2D tab. They used to be removed, which moved the
+          The 3D controls hold their place on the 2D tab. They used to be removed, which moved the
           toolbar a row every time the visitor switched view (E6, 2026-11-24); `visibility: hidden`
           keeps the space and still takes them out of the tab order and the a11y tree, because they do
           nothing to a plan.
         */}
-        <div className={`g-stage-tools${view === '3d' && config !== null ? '' : ' g-stage-tools-off'}`}
-          aria-hidden={view === '3d' && config !== null ? undefined : true}
+        <div
+          className={`g-stage-tools${toolsOn ? '' : ' g-stage-tools-off'}`}
+          aria-hidden={toolsOn ? undefined : true}
         >
-            {/*
-              `aria-pressed` is the state of the button's **action**, not of the thing it describes: a
-              pressed "Hide roof" means the roof is hidden. It used to be `showRoof`, so it said the
-              opposite of what the label offered (E6). The label stays fixed, which is what a toggle
-              should do; the state is in `aria-pressed`.
-            */}
-            <button
-              type="button"
-              className="g-btn g-btn-ghost"
-              aria-pressed={!showRoof}
-              disabled={!(view === '3d' && config !== null)}
-              onClick={() => setShowRoof((r) => !r)}
-            >
-              Hide roof
-            </button>
-            <button
-              type="button"
-              className="g-btn g-btn-ghost"
-              disabled={!(view === '3d' && config !== null)}
-              onClick={() => setResetView((n) => n + 1)}
-            >
-              Reset view
-            </button>
+          <StageMenu
+            label="View mode"
+            icon={<IconLayers />}
+            items={VIEW_MODES}
+            kind="radio"
+            checkedId={viewMode}
+            onSelect={(id) => setViewMode(id as ViewMode)}
+            open={menu === 'view'}
+            onOpenChange={(open) => setMenu(open ? 'view' : null)}
+          />
+          <StageMenu
+            label="Elevations"
+            icon={<IconElevationFacing side="front" />}
+            items={ELEVATIONS}
+            kind="command"
+            onSelect={goTo}
+            open={menu === 'elevations'}
+            onOpenChange={(open) => setMenu(open ? 'elevations' : null)}
+          />
+          {/*
+            `aria-pressed` is the state of the button's **action**: pressed means the dimensions are
+            drawn. The label stays fixed, which is what a toggle should do.
+          */}
+          <button
+            type="button"
+            className="g-stage-btn"
+            aria-label="Dimensions"
+            title="Dimensions"
+            aria-pressed={showDims}
+            disabled={!toolsOn}
+            onClick={() => setShowDims((on) => !on)}
+          >
+            <IconRuler />
+            <span className="g-stage-btn-label">Dimensions</span>
+          </button>
+          <button
+            type="button"
+            className="g-stage-btn"
+            aria-label="Reset view"
+            title="Reset view"
+            disabled={!toolsOn}
+            onClick={() => {
+              setCameraView('home');
+              setCameraRequest((n) => n + 1);
+            }}
+          >
+            <IconRestart />
+            <span className="g-stage-btn-label">Reset view</span>
+          </button>
         </div>
 
         {/*
@@ -210,8 +297,11 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
           <div className="g-stage-3d">
             <ShedViewer
               config={config}
-              showRoof={showRoof}
-              resetView={resetView}
+              viewMode={viewMode}
+              cameraView={cameraView}
+              cameraRequest={cameraRequest}
+              showDimensions={showDims}
+              formatLength={metresLabel}
               /*
                 The guest's own answer about knee braces is the only signal this page has: there is no
                 cut list here. "No knee brace – if possible" therefore draws the triangular brackets,

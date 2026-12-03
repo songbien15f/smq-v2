@@ -240,6 +240,71 @@ export const IconDoor = (p: IconProps) => (
   </Svg>
 );
 
+// ---------------------------------------------------------------- 3D toolbar (step ②)
+
+/** Three stacked planes: the "View mode" chooser. */
+export const IconLayers = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8z" />
+    <path d="M3.5 12.5L12 17l8.5-4.5" />
+    <path d="M3.5 16.5L12 21l8.5-4.5" />
+  </Svg>
+);
+
+/** A roof with a gap under it: "No roof". */
+export const IconNoRoof = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 9.5h16" strokeDasharray="3 2.5" />
+    <path d="M6 9.5V20h12V9.5" />
+    <path d="M3 20h18" />
+    <path d="M12 12.5v5M9.75 15.25L12 17.5l2.25-2.25" />
+  </Svg>
+);
+
+/** An A-frame: columns, rafters and a brace — "Frame". */
+export const IconFrame = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 20V8M19 20V8" />
+    <path d="M5 8l7-4.5L19 8" />
+    <path d="M3 20h18" />
+    <path d="M9 20v-6M15 20v-6M9 17.5h6" />
+  </Svg>
+);
+
+/**
+ * One elevation: a wall face square on, with the edge being looked at drawn heavy and an arrow
+ * pointing at it from outside. `side` names the Guest's wall, so the menu item's picture and its
+ * label say the same thing.
+ */
+export const IconElevationFacing = ({ side }: { side: 'front' | 'back' | 'left' | 'right' }) => {
+  const edge =
+    side === 'front' ? 'M5 6.5h14' : side === 'back' ? 'M5 17.5h14' : side === 'left' ? 'M5 6.5v11' : 'M19 6.5v11';
+  const arrow =
+    side === 'front'
+      ? 'M12 2.5v3.5M10.4 4.6L12 6.2l1.6-1.6'
+      : side === 'back'
+        ? 'M12 21.5v-3.5M10.4 19.4L12 17.8l1.6 1.6'
+        : side === 'left'
+          ? 'M2.5 12H6M4.6 10.4L6.2 12l-1.6 1.6'
+          : 'M21.5 12H18M19.4 10.4L17.8 12l1.6 1.6';
+  return (
+    <Svg>
+      <rect x="5" y="6.5" width="14" height="11" rx="0.5" />
+      <path d={edge} strokeWidth="2.75" />
+      <path d={arrow} />
+    </Svg>
+  );
+};
+
+/** A footprint seen from above with the Front edge heavy: the "Plan (top)" view. */
+export const IconPlanTop = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4.5" y="5" width="15" height="14" rx="0.5" />
+    <path d="M4.5 5h15" strokeWidth="2.75" />
+    <path d="M9 12h6M12 9.5v5" />
+  </Svg>
+);
+
 /** Sparkles — the "AI Assistant" dock. */
 export const IconSparkle = (p: IconProps) => (
   <Svg {...p}>
