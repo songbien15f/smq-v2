@@ -1724,8 +1724,17 @@
 /* plan */
 .g-plan {
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 100%;
+  overflow: hidden;
+}
+/* The drawing's own box: the zoom buttons anchor to it, and it gives up the hint's height below. */
+.g-plan-draw {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
 }
 .g-plan-empty {
@@ -1765,10 +1774,6 @@
   font-weight: 700;
   letter-spacing: 0.08em;
 }
-.g-plan-wallhit {
-  stroke: transparent;
-  cursor: copy;
-}
 .g-plan-sym {
   fill: none;
   stroke: var(--g-heading);
@@ -1780,22 +1785,6 @@
 .g-plan-track {
   stroke: var(--g-ink-mute);
 }
-.g-plan-opening.is-active .g-plan-sym {
-  stroke: var(--g-red-text);
-}
-.g-plan-handle {
-  stroke: transparent;
-  cursor: grab;
-  touch-action: none;
-}
-.g-plan-handle:active {
-  cursor: grabbing;
-}
-.g-plan-handle:focus-visible {
-  outline: none;
-  stroke: var(--g-focus);
-  stroke-opacity: 0.25;
-}
 .g-plan-zoom {
   position: absolute;
   right: 8px;
@@ -1803,17 +1792,28 @@
   display: flex;
   gap: 4px;
 }
-.g-plan-message {
-  position: absolute;
-  left: 8px;
-  right: 160px;
-  bottom: 8px;
+/* The line under the drawing. It is a row in `.g-plan`, so it can never sit over the plan. */
+.g-plan-hint {
+  flex: none;
   margin: 0;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: var(--g-warn-bg);
-  border: 1px solid var(--g-warn-line);
-  font-size: 14px;
+  padding: 2px 4px 0;
+  line-height: 1.35;
+}
+/* "Doors & windows" reads as text but takes the visitor to the group that edits them. */
+.g-plan-hint-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--g-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.g-plan-hint-link:focus-visible {
+  outline: 3px solid var(--g-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 .g-icon-btn,
 .g-step-btn {
@@ -1838,81 +1838,6 @@
   outline: 3px solid var(--g-focus);
   outline-offset: 2px;
 }
-.g-popover {
-  position: absolute;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: calc(100% - 16px);
-  padding: 12px;
-  background: var(--g-surface);
-  border: 1px solid var(--g-line);
-  border-radius: var(--g-radius);
-  box-shadow: var(--g-shadow);
-}
-.g-popover-title {
-  margin: 0;
-  font-weight: 700;
-  color: var(--g-heading);
-}
-.g-popover-sub {
-  font-weight: 400;
-  color: var(--g-ink-soft);
-}
-.g-popover-note {
-  margin: 0;
-  color: var(--g-ink-soft);
-}
-.g-popover-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.g-popover-btn {
-  padding: 0 10px;
-}
-.g-popover-max {
-  font-size: 12px;
-  font-weight: 400;
-}
-.g-popover-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-.g-popover-close {
-  align-self: flex-end;
-}
-.g-popover-opening {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.g-popover-offset {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.g-popover-offset-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.g-popover-offset-row .g-input {
-  width: 96px;
-}
-/* The opening popover holds four chip groups: tighter chips keep each group on one line. */
-.g-popover-opening .g-chips {
-  gap: 6px;
-}
-.g-popover-opening .g-chip {
-  padding: 0 10px;
-  font-size: 14px;
-}
-.g-popover-opening .g-chip-legend {
-  margin-bottom: 4px;
-}
-
 /* One group at a time: the card shows the selected tab's panel and hides the others. */
 .g-single {
   display: flex;

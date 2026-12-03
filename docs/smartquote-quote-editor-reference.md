@@ -1497,6 +1497,17 @@ viewer (không dùng `<Html>`: nó unmount React root giữa render và ném l�
 Báo cáo đầy đủ và ảnh trước/sau: `docs/reports/2026-12-02-guest-3d-toolbar.md`,
 `qa/guest-3d-toolbar-2026-12-02/`.
 
+### 2D trang Guest chỉ xem (03/12)
+
+Tab "2D plan" của trang Guest (`apps/site`, bước ② Building) là **bản vẽ để xem**, không sửa được.
+Giữ nguyên: mặt bằng, nhãn kích thước, tên tường, cửa/cửa sổ, zoom (nút +/−, chụm hai ngón,
+Ctrl + lăn chuột), Fit, và dời khung nhìn khi đang phóng to (kéo một ngón/chuột ở bất kỳ chỗ nào,
+kể cả trên cửa); ở zoom 1 vuốt một ngón vẫn cuộn trang. Bỏ: kéo cửa, popover chạm tường và chạm cửa
+(`PlanPopover`), tab stop/Enter/mũi tên trên từng cửa, con trỏ grab/copy trên cửa và tường. Mỗi cửa
+giữ một `<title>` để rê chuột đọc "Roller door 1 · 3.0 × 2.1 m". Cửa sửa ở panel **Doors & windows**
+của thẻ thiết kế (hoặc qua trợ lý); dòng chữ nhỏ dưới mặt bằng mở thẳng nhóm đó. Editor dealer
+(`apps/client`, Konva) **không đổi**: 2D ở đó vẫn kéo cửa, chuột phải và thẻ sửa nổi như cũ.
+
 ## 13. `.vqu` — định dạng cho BOM tool ngoài
 
 Nguồn: `smq-code-smartquote/Modules/Main/SmartQuote.Module.Main/Data/ExportFileVQU.cs`.

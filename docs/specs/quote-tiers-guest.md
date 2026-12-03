@@ -230,17 +230,17 @@ Người dùng duyệt bố cục và yêu cầu **phải responsive**. Bố c�
 | Điện thoại xoay ngang (cao < 500px) | Sân khấu bên trái 60%, điều khiển bên phải 40%, tự cuộn; header rút còn 44px |
 
 - 2D co theo khung (SVG `viewBox`, không có cỡ cố định).
-- Cảm ứng trên 2D:
-  - chụm hai ngón để phóng, kéo hai ngón để dời khung nhìn;
-  - kéo một ngón để dời cửa;
-  - tay nắm cửa có vùng chạm ≥ 44px dù nét vẽ nhỏ.
+- Cảm ứng trên 2D (chỉ xem, 03/12):
+  - chụm hai ngón để phóng; kéo hai ngón để dời khung nhìn;
+  - kéo một ngón khi đang phóng to để dời khung nhìn; ở zoom 1 vuốt một ngón cuộn trang;
+  - cửa và tường không phải tay nắm — nét vẽ không có vùng chạm riêng.
 - Slider luôn đi kèm một ô số gõ được, vì slider khó chỉnh chính xác trên điện thoại.
 - Các cỡ phải thử: 360, 390, 768, 1024, 1280, 1440, và 844 × 390 (ngang). Không cuộn ngang ở bất kỳ cỡ nào.
 
 **Sân khấu:**
 - Tab **"2D plan"** và **"3D model"**. 2D là tab mặc định cho tới (G-f); trước đó tab 3D hiện hình minh họa của preset kèm chữ "3D preview coming".
 - Nút góc nhìn của 3D (3D / Front / Side / Plan / Frame) theo bản mẫu. `Shed3D` có sẵn góc camera nào: *chưa kiểm tra*, chốt ở (G-f).
-- **2D** là `GuestPlan` SVG đã chốt: chạm tường thì mở popover thêm cửa, kéo cửa dọc tường, chạm cửa để đổi cỡ hoặc xóa. Có nhãn kích thước (rộng, dài, khoảng bay), và tên tường (Front/Back/Left/Right) ở mép.
+- **2D** là `GuestPlan` SVG: 2D chỉ xem (03/12): cửa sửa ở panel **Doors & windows** hoặc qua trợ lý. Vẫn có nhãn kích thước (rộng, dài, khoảng bay), tên tường (Front/Back/Left/Right) ở mép, và rê chuột lên một cửa đọc được tên + cỡ.
 - **Chip dưới sân khấu:** chiều cao nóc · số bay × cỡ bay · màu mái/tường · "Wind: confirmed in your quote".
   - Chiều cao nóc **lấy từ core**, trang không tự tính: hướng dẫn ghi công thức nhà hai mái, còn nhà mái đơn khác.
   - Core đã có hàm này chưa: *chưa kiểm tra*. Chưa có thì thêm vào `@sq/core/domain`.
@@ -269,7 +269,7 @@ Người dùng duyệt bố cục và yêu cầu **phải responsive**. Bố c�
 
      Loại nào được dùng, trần số lượng và các cỡ chip lấy từ loại nhà (bước ①).
    - Thêm bằng bước cộng/trừ thì core `placeOpening` đặt cửa vào chỗ hợp lệ đầu tiên trên tường mặc định của loại đó.
-   - Mỗi cửa có một dòng: chip tường (Front · Back · Left · Right) và chip vị trí (Left · Centre · Right), hoặc kéo trên 2D. Bản mẫu có 7 nút vị trí; spec rút còn 3, vì kéo trên 2D đã cho vị trí chính xác.
+   - Mỗi cửa có một dòng: chip tường (Front · Back · Left · Right) và chip vị trí (Left · Centre · Right). Bản mẫu có 7 nút vị trí; spec rút còn 3, và từ 03/12 **không còn kéo trên 2D** để có vị trí chính xác — cần chính xác hơn thì thêm ô nhập offset trong panel sau.
    - Hướng dẫn ghi "PA door Larnec 820". Bảng giá không có chữ "Larnec" (đã tìm 2026-11-18), nên trang chỉ ghi "Personal access door 820 mm".
 4. **Extras** — lát (G-h), tùy chọn, cắt đầu tiên nếu thiếu thời gian (phụ lục F của hướng dẫn). Đã đối chiếu bảng giá 2026-11-18:
 
@@ -348,6 +348,8 @@ Bài e2e của (G-a) chạy các bước 1–6 và 8; bước 7 thuộc (G-g).
 ### Trang riêng cho Guest, tương tác 2D, 3D chỉ xem (đã chốt 2026-11-17)
 
 **Quyết định:** khách tương tác trên **2D** vì dễ; **3D chỉ để xem**. Guest có **trang riêng** (`apps/site` `/quote`), thiết kế riêng cho đẹp và bắt mắt. Trang này **không dùng lại component của editor**, để không đụng tới editor của nhân viên.
+
+**Thay bằng 03/12: 2D chỉ xem.** Phần dưới giữ làm lịch sử quyết định; cửa nay sửa ở panel Doors & windows hoặc qua trợ lý, không kéo/chạm trên mặt bằng.
 
 **Dùng chung gì, viết riêng gì:**
 
