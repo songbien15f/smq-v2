@@ -1418,6 +1418,8 @@ trong mặt phẳng mái vẫn trỏ đúng — có test cho chính công thức
 14/14; `golden.ts` diff rỗng; ảnh `qa/3d-2026-12-02/{before,after,detail,checks}/`; camera đứng yên
 **0 pixel đổi** giữa hai khung.
 
+**Mối nối khung (04/12):** kèo cắt đứng ở nóc (`x = span/2`) và ở đường khung (`FRAME_LINE`), dày 150 bằng cột; đỉnh cột, đầu knee brace, bát và đỉnh mullion đều chạm đúng mặt dưới kèo — cùng một hàm `rafterLines` (`structure3d.ts`), vẽ bằng `outline` + `OutlinePart`. Chỉ hình 3D đổi, `golden.ts` diff rỗng. Report: `docs/reports/2026-12-04-frame-joints.md`.
+
 ### Cửa — mỗi loại một bộ phần cứng
 
 | Loại | Mảnh |

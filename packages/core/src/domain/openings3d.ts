@@ -78,6 +78,15 @@ export interface OpeningPart {
     rightAngle?: boolean;
     corner?: 'bl' | 'br' | 'tl' | 'tr';
   };
+  /**
+   * A cut member: its cross-section as a polygon in the part's local XY plane (mm, relative to
+   * `position`), wound counter-clockwise, extruded along local z by `size[2]` and centred on it.
+   *
+   * Used where a box cannot meet its neighbour cleanly: a rafter plumb-cut at the ridge and at the
+   * column, and a column cut to the rafter's underside. `size` remains the bounding box, so a
+   * bounding-box reader still works.
+   */
+  outline?: readonly (readonly [number, number])[];
   /** Hex colour, from the shed's ten colour roles. */
   color: string;
   finish: PartFinish;

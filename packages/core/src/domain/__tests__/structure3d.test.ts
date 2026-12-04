@@ -22,6 +22,7 @@ import {
   FRAME_GAP,
   FRAME_LINE,
   frameParts,
+  rafterLines,
   gableEndParts,
   GUTTER_BACK_GAP,
   GUTTER_HEIGHT,
@@ -725,22 +726,39 @@ describe('frame', () => {
     const columns = frameParts(s, roof).filter((p) => p.kind === 'column');
     expect(rafters).toHaveLength(columns.length);
 
-    /** Where a rotated box's `+x` end lands (its centre plus half its length along the rotation). */
-    const ends = (p: (typeof rafters)[number]) => {
-      const [len] = p.size ?? [0, 0, 0];
-      const angle = p.rotation?.[2] ?? 0;
-      const cx = p.position[0];
-      return { near: cx - (len / 2) * Math.cos(angle), far: cx + (len / 2) * Math.cos(angle) };
-    };
+    const lines = rafterLines(s, roof);
+    /** An outline's corners in world XY. */
+    const world = (p: (typeof rafters)[number]) =>
+      (p.outline ?? []).map(([x, y]) => [x + p.position[0], y + p.position[1]] as const);
+    const near = (a: number, b: number) => Math.abs(a - b) <= 0.5;
 
     for (const p of rafters) {
-      const { near, far } = ends(p);
-      const apex = p.kind === 'rafter-left' ? far : near;
-      expect(Math.abs(apex - s.span / 2), `${p.kind} apex`).toBeLessThanOrEqual(1);
-      // The low end of each rafter sits on the frame line — 100 mm clear of the cladding's inner face.
-      const foot = p.kind === 'rafter-left' ? near : far;
-      const wallFoot = p.kind === 'rafter-left' ? FRAME_LINE : s.span - FRAME_LINE;
-      expect(Math.abs(foot - wallFoot), `${p.kind} foot`).toBeLessThanOrEqual(1);
+      const points = world(p);
+      expect(points, `${p.kind} outline`).toHaveLength(4);
+      // The ridge end is plumb-cut on the centre line: both of its corners stand on x = span / 2.
+      expect(points.filter(([x]) => near(x, s.span / 2)), `${p.kind} ridge cut`).toHaveLength(2);
+      // The outer end is plumb-cut on the frame line, flush with the column's outer face.
+      const foot = p.kind === 'rafter-left' ? FRAME_LINE : s.span - FRAME_LINE;
+      expect(points.filter(([x]) => near(x, foot)), `${p.kind} foot cut`).toHaveLength(2);
+    }
+
+    for (const column of columns) {
+      const points = world(column);
+      const tops = points.filter(([, y]) => y > 1);
+      expect(tops.length, 'column top corners').toBeGreaterThanOrEqual(2);
+      // The column's top is cut to the rafter's underside at the same x.
+      for (const [x, y] of tops) expect(near(y, lines.underside(x)), `column top at ${x}`).toBe(true);
+
+      // The rafter does not sink into the column: its lower outer corner is not below the column's top.
+      const left = column.position[0] < s.span / 2;
+      const outerX = left ? FRAME_LINE : s.span - FRAME_LINE;
+      const rafter = rafters.find(
+        (r) => r.kind === (left ? 'rafter-left' : 'rafter-right') && r.position[2] === column.position[2],
+      );
+      expect(rafter, 'rafter over column').toBeDefined();
+      const rafterLow = Math.min(...world(rafter!).filter(([x]) => near(x, outerX)).map(([, y]) => y));
+      const columnTop = Math.max(...tops.filter(([x]) => near(x, outerX)).map(([, y]) => y));
+      expect(rafterLow).toBeGreaterThanOrEqual(columnTop - 0.5);
     }
   });
 

@@ -942,6 +942,99 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
+/** The two edges of a portal rafter as heights at `x` across the span, mm. */
+export interface RafterLines {
+  /** The rafter's top edge, the line the purlins sit on. */
+  top(x: number): number;
+  /** The rafter's underside: where a column, a knee brace, a gusset or an end-wall column stops. */
+  underside(x: number): number;
+  /** Where the two rafters of a gable meet, mm; `undefined` for a skillion. */
+  apexX: number | undefined;
+}
+
+/**
+ * The **one** description of the rafter's edges, read by every member that meets it (04/12).
+ *
+ * A gable rafter's top runs from the eave line at the frame line (`FRAME_LINE`, `height`) to the
+ * ridge (`span / 2`, `ridgeY`), mirrored about the centre line; a skillion's follows the roof from
+ * `height` at x = 0 to `height + rise` at x = span. The underside is the top less the rafter's depth
+ * measured **plumb**, `RAFTER_DEPTH / cos θ`, since the depth is perpendicular to the rafter's axis.
+ * Before this, the brace, the gusset and the end-wall columns each had their own formula, and none of
+ * them matched the rafter as drawn.
+ */
+export function rafterLines(shed: DimensionedShed, roof: RoofGeometry): RafterLines {
+  if (hasRidge(shed)) {
+    const apexX = shed.span / 2;
+    const slope = (roof.ridgeY - shed.height) / Math.max(1, apexX - FRAME_LINE);
+    const plumbDepth = RAFTER_DEPTH * Math.hypot(1, slope);
+    const top = (x: number): number => shed.height + (Math.min(x, shed.span - x) - FRAME_LINE) * slope;
+    return { top, underside: (x) => top(x) - plumbDepth, apexX };
+  }
+  const slope = skillionRiseMm(shed) / shed.span;
+  const plumbDepth = RAFTER_DEPTH * Math.hypot(1, slope);
+  const top = (x: number): number => shed.height + x * slope;
+  return { top, underside: (x) => top(x) - plumbDepth, apexX: undefined };
+}
+
+/**
+ * A member drawn as an extruded polygon: `points` in world XY (mm, counter-clockwise), `depth` along z.
+ *
+ * `position` is the centre of the polygon's bounding box and `size` that box, so a reader that only
+ * knows boxes still finds the member where it is; `outline` carries the real cut.
+ */
+function cutMember(
+  kind: string,
+  points: readonly (readonly [number, number])[],
+  z: number,
+  depth: number,
+): StructurePart {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  return {
+    kind,
+    shape: 'box',
+    position: [cx, cy, z],
+    size: [maxX - minX, maxY - minY, depth],
+    outline: points.map(([x, y]) => [x - cx, y - cy] as const),
+    color: FRAME_COLOR,
+    finish: 'metal',
+  };
+}
+
+/**
+ * A column of `FRAME_SECTION` centred on `x`, from `fromY` up to the rafter's underside, its top cut
+ * to the slope — with the apex as an extra corner when the column stands under the ridge.
+ *
+ * `topY` overrides the cut with a flat top (a window's lower piece stops at the sill).
+ */
+function columnPart(
+  kind: string,
+  x: number,
+  fromY: number,
+  z: number,
+  lines: RafterLines,
+  topY?: number,
+): StructurePart {
+  const half = FRAME_SECTION / 2;
+  const top = (at: number): number => topY ?? lines.underside(at);
+  const points: [number, number][] = [
+    [x - half, fromY],
+    [x + half, fromY],
+    [x + half, top(x + half)],
+  ];
+  if (topY === undefined && lines.apexX !== undefined && Math.abs(lines.apexX - x) < half) {
+    points.push([lines.apexX, top(lines.apexX)]);
+  }
+  points.push([x - half, top(x - half)]);
+  return cutMember(kind, points, z, FRAME_SECTION);
+}
+
 /**
  * Columns and rafters: the portal frame, at every bay grid line.
  *
@@ -973,26 +1066,16 @@ export function frameParts(
    */
   const inset = FRAME_LINE + FRAME_SECTION / 2;
   const plateHalf = FRAME_SECTION * 0.8;
-  // The right-hand column of a skillion stands to the high side of the roof.
-  const colHeight = (x: number) => (x > shed.span / 2 ? shed.height + skillionRiseMm(shed) : shed.height);
-  const tanPitch = Math.tan((shed.roofPitchDeg * Math.PI) / 180);
-  /** Height of the rafter's underside at `x`, mm — the line a knee brace or a gusset reaches. */
-  const rafterUnderside = (x: number): number =>
-    hasRidge(shed)
-      ? shed.height - RAFTER_DEPTH + Math.min(x, shed.span - x) * tanPitch
-      : shed.height - RAFTER_DEPTH + x * tanPitch;
+  const lines = rafterLines(shed, roof);
 
   for (const bayZ of bayPositions) {
     const z = clamp(bayZ, inset, shed.length - inset);
     for (const x of columnX) {
-      parts.push({
-        kind: 'column',
-        shape: 'box',
-        position: [x, colHeight(x) / 2, z],
-        size: [FRAME_SECTION, colHeight(x), FRAME_SECTION],
-        color: FRAME_COLOR,
-        finish: 'metal',
-      });
+      /*
+       * The column stops **under** the rafter, its top cut to the rafter's slope, so the two meet on
+       * one sloping face instead of the rafter's square end sitting in the column's head.
+       */
+      parts.push(columnPart('column', x, 0, z, lines));
       /*
        * Base plate, under the column's own centre: the frame line moved in, so the plate no longer
        * has any chance of poking through the sheeting.
@@ -1007,57 +1090,32 @@ export function frameParts(
       });
     }
     /*
-     * The portal rafter spans **column to ridge**.
+     * The portal rafter spans **column to ridge**, plumb-cut at both ends.
      *
-     * It is drawn from the outer face of its column at the frame line, which is now 100 mm in from the
-     * cladding, so the rafter meets the column it is bolted to and the two share no plane with the
-     * sheet.
+     * The outer cut stands on the frame line, flush with the column's outer face; the ridge cut stands
+     * on the centre line, where the other rafter's cut meets it face to face. Square-cut boxes left a
+     * V open across the top of the ridge and pushed the rafter's corner out past the column (04/12).
+     * The rafter is as thick as the column, so no ledge shows on either side of the column head.
      */
+    const outer = [FRAME_LINE, shed.span - FRAME_LINE] as const;
+    const rafter = (kind: string, x0: number, x1: number): StructurePart =>
+      cutMember(
+        kind,
+        [
+          [x0, lines.underside(x0)],
+          [x1, lines.underside(x1)],
+          [x1, lines.top(x1)],
+          [x0, lines.top(x0)],
+        ],
+        z,
+        FRAME_SECTION,
+      );
     if (hasRidge(shed)) {
       const apexX = shed.span / 2;
-      const apexY = roof.ridgeY;
-      const leftDx = apexX - FRAME_LINE;
-      const rise = apexY - shed.height;
-      const half = Math.hypot(leftDx, rise);
-      const angle = Math.atan2(rise, leftDx);
-      parts.push(
-        {
-          kind: 'rafter-left',
-          shape: 'box',
-          position: [(FRAME_LINE + apexX) / 2, (shed.height + apexY) / 2 - RAFTER_DEPTH / 2, z],
-          size: [half, RAFTER_DEPTH, 90],
-          rotation: [0, 0, angle],
-          color: FRAME_COLOR,
-          finish: 'metal',
-        },
-        {
-          kind: 'rafter-right',
-          shape: 'box',
-          position: [(shed.span - FRAME_LINE + apexX) / 2, (shed.height + apexY) / 2 - RAFTER_DEPTH / 2, z],
-          size: [half, RAFTER_DEPTH, 90],
-          rotation: [0, 0, -angle],
-          color: FRAME_COLOR,
-          finish: 'metal',
-        },
-      );
+      parts.push(rafter('rafter-left', outer[0], apexX), rafter('rafter-right', apexX, outer[1]));
     } else {
-      /*
-       * A skillion has one rafter from the low wall to the high wall, between the frame lines. Its
-       * height follows the slope, so both ends land on the roof line rather than on the wall line.
-       */
-      const riseTotal = skillionRiseMm(shed);
-      const lowY = shed.height + (riseTotal * FRAME_LINE) / shed.span;
-      const highY = shed.height + (riseTotal * (shed.span - FRAME_LINE)) / shed.span;
-      const run = shed.span - FRAME_LINE * 2;
-      parts.push({
-        kind: 'rafter-single',
-        shape: 'box',
-        position: [shed.span / 2, (lowY + highY) / 2 - RAFTER_DEPTH / 2, z],
-        size: [Math.hypot(run, highY - lowY), RAFTER_DEPTH, 90],
-        rotation: [0, 0, Math.atan2(highY - lowY, run)],
-        color: FRAME_COLOR,
-        finish: 'metal',
-      });
+      // A skillion has one rafter from the low wall to the high wall, between the frame lines.
+      parts.push(rafter('rafter-single', outer[0], outer[1]));
     }
 
     /*
@@ -1068,10 +1126,10 @@ export function frameParts(
     for (const side of [-1, 1] as const) {
       const innerX = side === -1 ? FRAME_LINE + FRAME_SECTION : shed.span - FRAME_LINE - FRAME_SECTION;
       if (hasBrace) {
-        const brace = kneeBraceParts(shed, innerX, side, z, rafterUnderside, braceLength);
+        const brace = kneeBraceParts(shed, innerX, side, z, lines.underside, braceLength);
         parts.push(...brace);
       } else {
-        parts.push(gussetPart(side, innerX, rafterUnderside(innerX), z));
+        parts.push(gussetPart(side, innerX, lines.underside(innerX), z));
       }
     }
   }
@@ -1192,7 +1250,7 @@ export function endWallColumnParts(
   positions: readonly number[],
 ): StructurePart[] {
   if (!hasEndWalls(shed)) return [];
-  const tanPitch = Math.tan((shed.roofPitchDeg * Math.PI) / 180);
+  const lines = rafterLines(shed, roofGeometry(shed));
   const zFront = FRAME_LINE + FRAME_SECTION / 2;
   const zBack = shed.length - FRAME_LINE - FRAME_SECTION / 2;
   const parts: StructurePart[] = [];
@@ -1211,10 +1269,11 @@ export function endWallColumnParts(
     for (const raw of positions) {
       const x = Math.round(raw);
       if (x <= 0 || x >= shed.span) continue;
-      const top =
-        (hasRidge(shed)
-          ? shed.height + Math.min(x, shed.span - x) * tanPitch
-          : shed.height + x * tanPitch) - RAFTER_DEPTH - 20;
+      /*
+       * Up to the end rafter's underside, cut to its slope: the old box stopped 20 mm short of a line
+       * that was not the rafter's, and left a visible gap under it (04/12).
+       */
+      const top = Math.min(lines.underside(x - FRAME_SECTION / 2), lines.underside(x + FRAME_SECTION / 2));
       if (top <= 0) continue;
 
       /*
@@ -1245,14 +1304,7 @@ export function endWallColumnParts(
       const opening = index === -1 ? undefined : openings[index];
 
       if (hole === undefined || opening === undefined) {
-        parts.push({
-          kind: `infill-column-${end}-${x}`,
-          shape: 'box',
-          position: [x, top / 2, z],
-          size: [FRAME_SECTION, top, FRAME_SECTION],
-          color: FRAME_COLOR,
-          finish: 'metal',
-        });
+        parts.push(columnPart(`infill-column-${end}-${x}`, x, 0, z, lines));
         continue;
       }
 
@@ -1273,14 +1325,13 @@ export function endWallColumnParts(
       for (const segment of segments) {
         const height = segment.to - segment.from;
         if (height < 1) continue;
-        parts.push({
-          kind: `infill-column-${end}-${x}-${segment.name}`,
-          shape: 'box',
-          position: [x, segment.from + height / 2, z],
-          size: [FRAME_SECTION, height, FRAME_SECTION],
-          color: FRAME_COLOR,
-          finish: 'metal',
-        });
+        // The piece that reaches the rafter is cut to it; the piece under a window stops flat at the sill.
+        const kind = `infill-column-${end}-${x}-${segment.name}`;
+        parts.push(
+          segment.to === top
+            ? columnPart(kind, x, segment.from, z, lines)
+            : columnPart(kind, x, segment.from, z, lines, segment.to),
+        );
       }
     }
   }
