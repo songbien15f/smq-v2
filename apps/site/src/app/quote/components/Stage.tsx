@@ -302,6 +302,10 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
               cameraRequest={cameraRequest}
               showDimensions={showDims}
               formatLength={metresLabel}
+              /* Guest-only drawing: folded-sheet walls and the close orbit (planned 03/12). */
+              ribbedWalls
+              closeZoom
+              lighting="daylight"
               /*
                 The guest's own answer about knee braces is the only signal this page has: there is no
                 cut list here. "No knee brace – if possible" therefore draws the triangular brackets,

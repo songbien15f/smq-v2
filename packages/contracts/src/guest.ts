@@ -59,6 +59,13 @@ export const guestRoofSchema = z.enum(['gable', 'skillion']);
 export const guestSlabSchema = z.enum(['in_slab', 'on_slab', 'footing_only']);
 export const guestKneeBraceSchema = z.enum(['standard', 'none_if_possible']);
 export const guestCladdingSchema = z.enum(['vertical', 'horizontal']);
+/**
+ * The wall sheeting the guest would like. **Recorded and drawn only** — the price book has no
+ * Trimdek, and nothing in pricing reads this (see the plan of 03/12). Optional so a design stored
+ * before the field existed still parses.
+ */
+export const guestWallProfileSchema = z.enum(['trimdek', 'corro', 'lo-rib', 'tl-5']);
+export type GuestWallProfile = z.infer<typeof guestWallProfileSchema>;
 export const guestTypeModeSchema = z.enum(['design', 'enquiry']);
 export const guestEnclosureSchema = z.enum(['enclosed', 'roof_only']);
 export const guestWindRegionSchema = z.enum(['A', 'B', 'C', 'D']);
@@ -104,6 +111,8 @@ export const guestBuildingSpecSchema = z
     /** A wish, not a frame choice — "No Knee Brace – If Possible". */
     kneeBrace: guestKneeBraceSchema,
     cladding: guestCladdingSchema,
+    /** Recorded for the estimator and drawn in 3D; never priced (the book has no Trimdek). */
+    wallProfile: guestWallProfileSchema.optional(),
   })
   .strict();
 export type GuestBuildingSpec = z.infer<typeof guestBuildingSpecSchema>;

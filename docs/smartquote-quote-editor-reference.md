@@ -1518,6 +1518,14 @@ viewer (không dùng `<Html>`: nó unmount React root giữa render và ném l�
 Báo cáo đầy đủ và ảnh trước/sau: `docs/reports/2026-12-02-guest-3d-toolbar.md`,
 `qa/guest-3d-toolbar-2026-12-02/`.
 
+Tôn vách Guest (03/12): khách chọn loại tôn vách — **Trimdek (mặc định), Corrugated, Lo-Rib, TL-5** —
+chỉ để vẽ và ghi cho estimator, **không định giá** (sách không có Trimdek). Ở 3D, vách và hai đầu hồi
+được vẽ **gân thật** (bước sóng theo profile; độ sâu/flank là tỷ lệ vẽ), nên mép trên răng cưa, mặt
+trong thấy gân và nhìn góc nhọn ra vệt gân; mái giữ texture như cũ. Guest cho **zoom gần 1,5 m** (zoom
+theo con trỏ) và camera **không xuống dưới đất**; dealer không truyền prop nên hình dealer y như trước.
+
+Ánh sáng Guest (04/12): trang Guest truyền `lighting="daylight"` cho `ShedViewer` — bộ đèn riêng mà key chiếu gần như dọc theo mặt +x (tường phải nắng, tường sau khuất), environment/fill thấp hơn studio. Dealer không truyền prop nên mặc định `studio` giữ nguyên **từng pixel** (đo: 0/1 296 000 pixel khác).
+
 ### 2D trang Guest chỉ xem (03/12)
 
 Tab "2D plan" của trang Guest (`apps/site`, bước ② Building) là **bản vẽ để xem**, không sửa được.

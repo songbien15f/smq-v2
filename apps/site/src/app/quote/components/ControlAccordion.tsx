@@ -17,6 +17,7 @@ import {
   type GuestRange,
   type GuestRoof,
   type GuestSlab,
+  type GuestWallProfile,
   type WallSide,
 } from '@sq/core/domain';
 import {
@@ -241,6 +242,15 @@ function SizeControls({ design, type }: { design: GuestDesignInput; type: GuestB
         onPick={(id) => setBuilding({ cladding: id as GuestCladding })}
       />
 
+      <ChipRadios
+        legend="Wall sheeting"
+        name="g-wall-profile"
+        options={WALL_PROFILE_OPTIONS}
+        value={building.wallProfile ?? 'trimdek'}
+        onPick={(id) => setBuilding({ wallProfile: id as GuestWallProfile })}
+      />
+      <p className="g-hint">Drawn for the look — your dealer confirms the profile they supply.</p>
+
       <fieldset id="g-bays" className="g-chip-set g-bays">
         <legend className="g-chip-legend">Bay spacing</legend>
         <ul className="g-bay-list">
@@ -323,6 +333,14 @@ const KNEE_OPTIONS = [
 const CLADDING_OPTIONS = [
   { id: 'vertical', label: 'Vertical' },
   { id: 'horizontal', label: 'Horizontal' },
+];
+
+/** The four sheeting profiles; Trimdek is the default and the closest to the customer's reference. */
+const WALL_PROFILE_OPTIONS = [
+  { id: 'trimdek', label: 'Trimdek' },
+  { id: 'corro', label: 'Corrugated' },
+  { id: 'lo-rib', label: 'Lo-Rib' },
+  { id: 'tl-5', label: 'TL-5' },
 ];
 
 /** A read-only measurement, with a link to the group that changes it. */

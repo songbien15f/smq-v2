@@ -82,6 +82,34 @@ function FrameCamera({
 }
 
 /**
+ * The two lighting rigs. `studio` is the one the editor has always used and must stay byte-identical;
+ * `daylight` is the Guest page's own rig, allowed because it is chosen by a prop the dealer never
+ * passes.
+ *
+ * ## Why a second rig
+ *
+ * The home camera stands at +x, +z, and so did the key light, so both walls the guest could see were
+ * sunlit — measured 03/12: their means differed by 4.6 while the customer's photograph differs by 40.
+ * The RoomEnvironment was also at full intensity, filling every shaded face evenly. `daylight` puts the
+ * key almost straight down the +x side (z slightly negative), so the right wall is sunlit and the back
+ * wall is in shade, and it dims the environment and fill so that shade is real without going black.
+ */
+const LIGHTING = {
+  studio: {
+    environment: 1,
+    hemisphere: 0.55,
+    key: { x: 26, y: 34, z: 16, intensity: 2.4 },
+    fill: { x: -22, y: 18, z: -14, intensity: 0.55 },
+  },
+  daylight: {
+    environment: 0.3,
+    hemisphere: 0.4,
+    key: { x: 30, y: 30, z: -8, intensity: 3.1 },
+    fill: { x: -28, y: 20, z: 10, intensity: 0.22 },
+  },
+} as const;
+
+/**
  * A fixed camera, for the screenshot script only (`scripts/qa-guest-shots.mjs`).
  *
  * ## Why it is in the shipped bundle at all
@@ -125,6 +153,23 @@ function QaCamera({ controls }: { controls: React.RefObject<OrbitControlsHandle 
     };
   }, [camera, controls, invalidate]);
 
+  return null;
+}
+
+/**
+ * Ask for one frame when the *drawing* changes, not only when the camera moves.
+ *
+ * `frameloop="demand"` draws when something invalidates the scene. OrbitControls does that while it
+ * moves, and the camera framing effect does it on a resize; a change of the thing being drawn
+ * (Full → No roof, ribs on) does not always reach the renderer by itself, and the canvas then keeps
+ * the old picture until the next drag. Measured 03/12: switching to No roof left the canvas
+ * unchanged until the View mode menu was opened again. One invalidate on the token fixes it.
+ */
+function InvalidateOnViewChange({ token }: { token: string }) {
+  const invalidate = useThree((state) => state.invalidate);
+  useEffect(() => {
+    invalidate();
+  }, [token, invalidate]);
   return null;
 }
 
@@ -183,10 +228,25 @@ export interface ShedViewerProps {
   shadows?: boolean;
   /** Bumped by a "Reset view" button: returns the camera to its framing position. */
   resetView?: number;
+  /**
+   * Guest: draw the walls as folded sheet (ribs in the geometry). Default false, which is exactly
+   * the old drawing — the dealer never passes it.
+   */
+  ribbedWalls?: boolean;
+  /**
+   * Guest: allow the orbit down to 1.5 m, zoom at the cursor, and keep the eye above the ground.
+   * Default false keeps the editor's limits exactly as they were.
+   */
+  closeZoom?: boolean;
   /** Canvas aspect ratio is inferred from the container; this is the fallback before it is measured. */
   fallbackAspect?: number;
   /** Class for the wrapper element. The caller owns sizing; the canvas fills it. */
   className?: string;
+  /**
+   * Which lights to use. `studio` (default) is the editor's rig, unchanged to the byte; `daylight` is
+   * the Guest page's, with a side key so one visible wall is in shade.
+   */
+  lighting?: 'studio' | 'daylight';
 }
 
 export function ShedViewer({
@@ -200,10 +260,13 @@ export function ShedViewer({
   frameRows = null,
   kneeBrace = null,
   infill = null,
+  ribbedWalls = false,
+  closeZoom = false,
   shadows,
   resetView = 0,
   fallbackAspect = 1,
   className,
+  lighting = 'studio',
 }: ShedViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controlsRef = useRef<OrbitControlsHandle | null>(null);
@@ -252,6 +315,25 @@ export function ShedViewer({
   );
   const maxDistance = Math.max(frame.extent * 4, framingDistance * 1.2);
 
+  /**
+   * Keep the close orbit above the ground: never look at a point below the floor, never let the eye
+   * go under it. Runs only when `closeZoom` is on; `changed` guards against update() recursing.
+   */
+  const clampCamera = () => {
+    const controls = controlsRef.current;
+    if (controls === null) return;
+    let changed = false;
+    if (controls.target.y < 0) {
+      controls.target.y = 0;
+      changed = true;
+    }
+    if (controls.object.position.y < 0.3) {
+      controls.object.position.y = 0.3;
+      changed = true;
+    }
+    if (changed) controls.update();
+  };
+
   /** Place the projected labels; runs inside R3F's frame loop, see `DimensionLabels`. */
   const placeLabels = (labels: DimensionLabel[]) => {
     lastLabels.current = labels;
@@ -290,6 +372,7 @@ export function ShedViewer({
   const lengthM = config.length / 1000;
   const heightM = config.height / 1000;
   const centre: [number, number, number] = [spanM / 2, 0, lengthM / 2];
+  const rig = LIGHTING[lighting];
   const shadowHalf = frame.extent / 2 + 6;
 
   return (
@@ -315,18 +398,18 @@ export function ShedViewer({
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.05,
         }}
-        camera={{ position: frame.position, fov: FOV, near: 0.5, far: 600 }}
+        camera={{ position: frame.position, fov: FOV, near: closeZoom ? 0.05 : 0.5, far: 600 }}
       >
         <color attach="background" args={['#eef2f5']} />
 
         {/* Generated in the browser — no HDR file, no CDN call. Metals need something to reflect. */}
-        <StudioEnvironment />
+        <StudioEnvironment intensity={rig.environment} />
 
-        <hemisphereLight args={['#dcefff', '#b7a992', 0.55]} />
+        <hemisphereLight args={['#dcefff', '#b7a992', rig.hemisphere]} />
         <directionalLight
           castShadow={shadowsEnabled}
-          position={[centre[0] + 26, 34, centre[2] + 16]}
-          intensity={2.4}
+          position={[centre[0] + rig.key.x, rig.key.y, centre[2] + rig.key.z]}
+          intensity={rig.key.intensity}
           shadow-mapSize-width={SHADOW_MAP_SIZE}
           shadow-mapSize-height={SHADOW_MAP_SIZE}
           /*
@@ -342,7 +425,11 @@ export function ShedViewer({
           shadow-bias={-0.0004}
           shadow-normalBias={0.03}
         />
-        <directionalLight position={[centre[0] - 22, 18, centre[2] - 14]} intensity={0.55} color="#dbe7f0" />
+        <directionalLight
+          position={[centre[0] + rig.fill.x, rig.fill.y, centre[2] + rig.fill.z]}
+          intensity={rig.fill.intensity}
+          color="#dbe7f0"
+        />
 
         {/*
           Ground and grid under the building, not under the origin. A plane at (0,0,0) sits in the
@@ -364,6 +451,7 @@ export function ShedViewer({
           frameRows={frameRows}
           kneeBrace={kneeBrace}
           infill={infill}
+          ribbedWalls={ribbedWalls}
         />
 
         {showDimensions ? <Dimensions3D config={config} /> : null}
@@ -381,6 +469,9 @@ export function ShedViewer({
           frame={frame}
           controls={controlsRef}
         />
+        <InvalidateOnViewChange
+          token={`${viewMode ?? ''}:${showRoof ? 1 : 0}:${ribbedWalls ? 1 : 0}:${closeZoom ? 1 : 0}:${lighting}`}
+        />
         <QaCamera controls={controlsRef} />
         <OrbitControls
           ref={controlsRef}
@@ -388,8 +479,10 @@ export function ShedViewer({
           enableDamping
           dampingFactor={0.08}
           target={frame.target}
-          minDistance={Math.max(4, frame.extent * 0.35)}
+          minDistance={closeZoom ? 1.5 : Math.max(4, frame.extent * 0.35)}
           maxDistance={maxDistance}
+          zoomToCursor={closeZoom}
+          onChange={closeZoom ? clampCamera : undefined}
           maxPolarAngle={Math.PI / 2 - POLAR_EPSILON}
         />
       </Canvas>

@@ -26,10 +26,10 @@
  * metre-based (spec §4.3).
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { ShedConfig, Opening, OptionKind, DimensionedShed, FrameRowLayout } from '@sq/core/domain';
-import { buildWallGeometries, sheetRibProfile, type WallGeometry } from '@sq/core/domain';
+import { buildWallGeometries, sheetRibProfile, type WallGeometry, type WallSide } from '@sq/core/domain';
 import {
   openingParts,
   structureParts,
@@ -38,6 +38,8 @@ import {
 import { resolveOptions, type ResolvedOption } from '@sq/core/domain';
 import { AnyPart } from './PartMesh';
 import { useRoofSheetingTexture, useSheetingTexture } from './useSheetingTexture';
+import { ribGeometry } from './ribGeometry';
+import { ribSection, type RibAxis, type RibSection } from './ribSection';
 
 /** Wall thickness, mm. */
 const WALL_DEPTH = 50;
@@ -238,6 +240,7 @@ export function Shed3D({
   frameRows = null,
   kneeBrace = null,
   infill = null,
+  ribbedWalls = false,
 }: {
   config: DimensionedShed;
   /** Hide the roof (and its trim) to look inside. Walls, frame and openings stay. */
@@ -269,6 +272,11 @@ export function Shed3D({
    * (`endWallColumnPositions`).
    */
   infill?: { count: number; decrement: number } | null;
+  /**
+   * Draw the walls as folded sheet: ribs built into the geometry instead of painted on a flat 50 mm
+   * panel. Default false — the old drawing — so the dealer is unchanged; only Guest Stage enables it.
+   */
+  ribbedWalls?: boolean;
 }) {
   /*
    * One rib per pitch of the **profile actually chosen**, and a second texture for the roof because its
@@ -280,6 +288,11 @@ export function Shed3D({
     sheetRibProfile(config.roofProfile).pitchMm,
     config.length + 2 * 0.003,
   );
+  const ribbed = ribbedWalls === true;
+  const ribSectionFor = useMemo(() => ribSection(config.wallProfile), [config.wallProfile]);
+  /** A Guest wall fully covered by horizontal cladding has horizontal ribs (and hides its option box). */
+  const horizontalWall = (side: WallSide): boolean =>
+    ribbed && config.options.some((option) => option.kind === 'horizontal_cladding' && option.wall === side);
   const walls = useMemo(() => buildWallGeometries(config), [config]);
   const optionMeshes = useMemo(() => buildOptionMeshes(config), [config]);
 
@@ -344,21 +357,30 @@ export function Shed3D({
             position={wall.transform.position}
             rotation={[0, wall.transform.rotationY, 0]}
           >
-            <mesh castShadow receiveShadow>
-              <extrudeGeometry
-                args={[buildWallShape(wall), { depth: WALL_DEPTH, bevelEnabled: false }]}
-              />
-              <meshStandardMaterial
+            {ribbed ? (
+              <RibbedWall
+                wall={wall}
+                section={ribSectionFor}
+                axis={horizontalWall(wall.side) ? 'y' : 'x'}
                 color={config.colors.wall}
-                map={wallTexture}
-                bumpMap={wallTexture}
-                bumpScale={0.4}
-                side={THREE.DoubleSide}
-                roughness={0.5}
-                metalness={0.35}
-                envMapIntensity={1.1}
               />
-            </mesh>
+            ) : (
+              <mesh castShadow receiveShadow>
+                <extrudeGeometry
+                  args={[buildWallShape(wall), { depth: WALL_DEPTH, bevelEnabled: false }]}
+                />
+                <meshStandardMaterial
+                  color={config.colors.wall}
+                  map={wallTexture}
+                  bumpMap={wallTexture}
+                  bumpScale={0.4}
+                  side={THREE.DoubleSide}
+                  roughness={0.5}
+                  metalness={0.35}
+                  envMapIntensity={1.1}
+                />
+              </mesh>
+            )}
             {/*
               Hardware for each hole. The parts are derived by the domain (`openingParts`), so what
               is drawn here is exactly what the tests in `@sq/core/domain` describe.
@@ -394,18 +416,46 @@ export function Shed3D({
         Frame, slab, roof, trim and gutters: the shell the quote always includes. A roof part takes the
         roof texture — its ribs run along the slope — and every other sheeted part the wall's.
       */}
-      {shell.map((part, index) => (
-        <AnyPart
-          key={`${part.kind}-${index}`}
-          part={part}
-          sheetTexture={part.kind.startsWith('roof-') ? roofTexture : wallTexture}
-        />
-      ))}
+      {shell
+        .filter((part) => !(ribbed && part.kind.startsWith('gable-end-')))
+        .map((part, index) => (
+          <AnyPart
+            key={`${part.kind}-${index}`}
+            part={part}
+            sheetTexture={part.kind.startsWith('roof-') ? roofTexture : wallTexture}
+          />
+        ))}
+
+      {/* Gable ends are walls too: in ribbed mode they continue the wall's ribs to the peak. */}
+      {drawCladding && ribbed
+        ? shell
+            .filter((part) => part.kind.startsWith('gable-end-'))
+            .map((part) => {
+              const side = part.kind.endsWith('front') ? 'front' : 'back';
+              return (
+                <RibbedGable
+                  key={part.kind}
+                  side={side}
+                  span={config.span}
+                  length={config.length}
+                  height={config.height}
+                  rise={part.triangle?.rise ?? 0}
+                  rightAngle={part.triangle?.rightAngle === true}
+                  section={ribSectionFor}
+                  axis={horizontalWall(side) ? 'y' : 'x'}
+                  color={config.colors.wall}
+                />
+              );
+            })
+        : null}
 
       {/* Added objects. Drawn after the roof so a skylight reads as sitting on
           it rather than being hidden by it. They are cladding and fit-out, not frame, so Frame
           view leaves them out. */}
       {drawCladding ? optionMeshes.map((option) => {
+        // Guest horizontal cladding is the wall sheet itself when ribs are real; a box on top would
+        // hide them and leave a plain panel across the wall.
+        if (ribbed && option.kind === 'horizontal_cladding') return null;
         if (option.triangle !== undefined) {
           return <GableInfillMesh key={option.id} option={option} colors={config.colors} />;
         }
@@ -437,6 +487,110 @@ export function Shed3D({
           </mesh>
         );
       }) : null}
+    </group>
+  );
+}
+
+/**
+ * The folded-sheet material — measured under the Guest `daylight` rig, not inherited from the flat panel.
+ *
+ * The flat panel's recipe (`roughness 0.5, metalness 0.35, envMapIntensity 1.1`) was tuned for a painted
+ * box: its normals never change, so a broad white environment reflection did no harm. On real ribs that
+ * same environment fills the shaded flank and the wall turned away from the key, so head-on the ribs
+ * vanish (measured 03/12 with the old rig: p10/p90 0.99 while the customer's sample is 0.84).
+ *
+ * Two changes carry the contrast: `envMapIntensity` drops 1.1 → 0.55 (the white RoomEnvironment no
+ * longer washes out the shade) and roughness tightens 0.5 → 0.45 so the key draws a sharper crest line.
+ * Metalness goes **up** 0.35 → 0.40, not down: the key is strong in this rig, and its specular is what
+ * lifts the lit crest away from the shaded pan — lowering metalness brightened the whole wall instead
+ * and pushed the roof over its ceiling. The colour stays `config.colors.wall`; nothing is darkened in
+ * the paint. Numbers chosen with `qa/guest-sheeting-3d-2026-12-03/measure.py` (trial table in
+ * `docs/reports/2026-12-03-guest-sheeting-3d.md`).
+ */
+const RIBBED_WALL_MATERIAL = { roughness: 0.45, metalness: 0.4, envMapIntensity: 0.55 } as const;
+
+/**
+ * One wall face as folded sheet, in the same wall-local millimetres the wall group already uses.
+ * `DoubleSide` is what lets the inside show the ribs, as the customer's reference does.
+ */
+function RibbedWall({
+  wall,
+  section,
+  axis,
+  color,
+}: {
+  wall: WallGeometry;
+  section: RibSection;
+  axis: RibAxis;
+  color: string;
+}) {
+  const holes = useMemo(
+    () => wall.holes.map((hole) => ({ u: hole.u, v: hole.sill, w: hole.width, h: hole.height })),
+    [wall],
+  );
+  const outline = useMemo<Array<[number, number]>>(
+    () => [
+      [0, 0],
+      [wall.width, 0],
+      [wall.width, wall.height],
+      [0, wall.height],
+    ],
+    [wall.width, wall.height],
+  );
+  const geometry = useMemo(() => ribGeometry(outline, holes, section, axis), [outline, holes, section, axis]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  return (
+    <mesh geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial color={color} side={THREE.DoubleSide} {...RIBBED_WALL_MATERIAL} />
+    </mesh>
+  );
+}
+
+/**
+ * A gable end as folded sheet, continuing the wall's ribs to the peak.
+ *
+ * Drawn in the wall's own local frame — the back end uses the back wall's origin and half-turn — so
+ * the rib phase matches the wall under it, and a skillion's high side stays on the right wall: local
+ * +u at the front end, local 0 at the back end.
+ */
+function RibbedGable({
+  side,
+  span,
+  length,
+  height,
+  rise,
+  rightAngle,
+  section,
+  axis,
+  color,
+}: {
+  side: 'front' | 'back';
+  span: number;
+  length: number;
+  height: number;
+  rise: number;
+  rightAngle: boolean;
+  section: RibSection;
+  axis: RibAxis;
+  color: string;
+}) {
+  const outline = useMemo<Array<[number, number]>>(() => {
+    const apex = rightAngle ? (side === 'front' ? span : 0) : span / 2;
+    return [
+      [0, height],
+      [span, height],
+      [apex, height + rise],
+    ];
+  }, [side, span, height, rise, rightAngle]);
+  const geometry = useMemo(() => ribGeometry(outline, [], section, axis), [outline, section, axis]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  return (
+    <group position={side === 'front' ? [0, 0, 0] : [span, 0, length]} rotation={[0, side === 'front' ? 0 : Math.PI, 0]}>
+      <mesh geometry={geometry} castShadow receiveShadow>
+        <meshStandardMaterial color={color} side={THREE.DoubleSide} {...RIBBED_WALL_MATERIAL} />
+      </mesh>
     </group>
   );
 }

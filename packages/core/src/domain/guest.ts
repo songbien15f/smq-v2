@@ -66,6 +66,12 @@ export type GuestKneeBrace = 'standard' | 'none_if_possible';
 
 export type GuestCladding = 'vertical' | 'horizontal';
 
+/**
+ * The wall sheeting the guest would like. Recorded for the estimator and drawn in 3D; the price
+ * book has no Trimdek and no price is computed from it.
+ */
+export type GuestWallProfile = 'trimdek' | 'corro' | 'lo-rib' | 'tl-5';
+
 export interface GuestBuildingSpec {
   span: number;
   height: number;
@@ -76,6 +82,8 @@ export interface GuestBuildingSpec {
   slab: GuestSlab;
   kneeBrace: GuestKneeBrace;
   cladding: GuestCladding;
+  /** Optional: a design saved before 03/12 has none and is drawn as Trimdek. */
+  wallProfile?: GuestWallProfile;
 }
 
 export interface GuestOpeningSpec {
@@ -517,7 +525,7 @@ export function guestDesignFromType(type: GuestBuildingTypeSpec, site?: GuestSit
     typeId: type.id,
     typeVersion: type.version,
     ...(site === undefined ? {} : { site }),
-    building: { ...c.start, bayWidths: [...c.start.bayWidths] },
+    building: { ...c.start, wallProfile: 'trimdek', bayWidths: [...c.start.bayWidths] },
     openings: c.openings.defaults.map((o) => ({ ...o, size: { ...o.size } })),
     colours: { ...c.colours.defaults, trim: { ...c.colours.defaults.trim } },
   };
@@ -553,6 +561,19 @@ function toOpening(o: GuestOpeningSpec, index: number): Opening {
     leaves: o.type === 'sliding_door' ? 1 : null,
     hinge: o.type === 'pa_door' ? 'left' : null,
   };
+}
+
+/** The engine's profile names for the four Guest wall-sheeting choices. */
+const PROFILE_NAME: Record<GuestWallProfile, string> = {
+  trimdek: 'Trimdek',
+  corro: 'Corro',
+  'lo-rib': 'Lo-Rib',
+  'tl-5': 'TL-5',
+};
+
+/** True for one of the four wall-sheeting names; used to sanitise a saved design. */
+function isGuestWallProfile(value: unknown): value is GuestWallProfile {
+  return value === 'trimdek' || value === 'corro' || value === 'lo-rib' || value === 'tl-5';
 }
 
 /** A COLORBOND name as hex, or `fallback` for a name the palette does not hold. */
@@ -598,6 +619,8 @@ export function configFromGuestDesign(design: GuestDesignInput, type: GuestBuild
     openings: design.openings.map(toOpening),
     options: [...(base.options ?? []), ...claddingOptions(building)],
     stateCode: design.site?.state ?? base.stateCode,
+    // The Guest's wall sheeting choice; the roof profile stays the preset's.
+    wallProfile: PROFILE_NAME[building.wallProfile ?? 'trimdek'],
     colors: {
       ...base.colors,
       wall: hex(colours.walls, base.colors.wall),
@@ -669,6 +692,7 @@ export function upgradeGuestDesign(raw: unknown): GuestDesignInput | null {
           building.slab === 'on_slab' || building.slab === 'footing_only' ? building.slab : 'in_slab',
         kneeBrace: building.kneeBrace === 'none_if_possible' ? 'none_if_possible' : 'standard',
         cladding: building.cladding === 'horizontal' ? 'horizontal' : 'vertical',
+        wallProfile: isGuestWallProfile(building.wallProfile) ? building.wallProfile : 'trimdek',
       },
       openings,
       colours,
@@ -702,6 +726,7 @@ export function upgradeGuestDesign(raw: unknown): GuestDesignInput | null {
       slab: 'in_slab',
       kneeBrace: 'standard',
       cladding: 'vertical',
+      wallProfile: 'trimdek',
     },
     openings,
     colours,

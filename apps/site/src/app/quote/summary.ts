@@ -108,6 +108,12 @@ export interface SummaryRow {
 const SLAB_LABEL = { in_slab: 'In Slab', on_slab: 'On Slab', footing_only: 'Footing Only' } as const;
 const KNEE_LABEL = { standard: 'Knee Brace', none_if_possible: 'No Knee Brace – If Possible' } as const;
 const CLADDING_LABEL = { vertical: 'Vertical', horizontal: 'Horizontal' } as const;
+const WALL_PROFILE_LABEL = {
+  trimdek: 'Trimdek',
+  corro: 'Corrugated',
+  'lo-rib': 'Lo-Rib',
+  'tl-5': 'TL-5',
+} as const;
 
 /**
  * Step ③'s table and the popover's list. A `mode: 'enquiry'` type has no build rows at all: the
@@ -175,6 +181,7 @@ export function summaryRows(
         SLAB_LABEL[building.slab],
         KNEE_LABEL[building.kneeBrace],
         `${CLADDING_LABEL[building.cladding]} cladding`,
+        `Wall sheeting: ${WALL_PROFILE_LABEL[building.wallProfile ?? 'trimdek']}`,
       ],
       step: 'design',
       focus: '#g-slab input:checked',
