@@ -1380,74 +1380,102 @@ export function bracingParts(
   plan: BracingPlan,
 ): StructurePart[] {
   const parts: StructurePart[] = [];
-  const tanPitch = Math.tan((shed.roofPitchDeg * Math.PI) / 180);
+  const rafter = rafterLines(shed, roof);
   const midGap = WALL_DEPTH + FRAME_GAP / 2;
   const clear = FRAME_SECTION / 2 + 10;
   const lowY = 200;
   const highY = shed.height - 100;
-  const straps = (kind: string, a: readonly [number, number, number], b: readonly [number, number, number], zPlane: number[]) => {
+  const bayLines = positionsFromWidths(bayWidthsFor(shed));
+  /*
+   * The second bar of a crossing swaps the two ends' **z**, which crosses a strap that runs along the
+   * length (side wall, roof). It is no use on a gable end, where both ends share one z: there the two
+   * bars are drawn on their own.
+   */
+  const straps = (kind: string, a: readonly [number, number, number], b: readonly [number, number, number]) => {
     parts.push(
       braceBar(`${kind}-a`, a, b, 60, 8, BRACING_COLOR),
       braceBar(`${kind}-b`, [a[0], a[1], b[2]], [b[0], b[1], a[2]], 60, 8, BRACING_COLOR),
     );
-    void zPlane;
   };
 
   // Side walls.
   for (const wall of ['left', 'right'] as const) {
     if (!wallHasCladding(shed, wall)) continue;
     const x = wall === 'left' ? midGap : shed.span - midGap;
-    const lines = positionsFromWidths(bayWidthsFor(shed));
     for (const bay of plan.sides[wall]) {
-      const z0 = (lines[bay.index] ?? 0) + clear;
-      const z1 = (lines[bay.index + 1] ?? shed.length) - clear;
+      const z0 = (bayLines[bay.index] ?? 0) + clear;
+      const z1 = (bayLines[bay.index + 1] ?? shed.length) - clear;
       if (z1 - z0 < 200) continue;
-      straps(`brace-side-${wall}-${bay.index}`, [x, lowY, z0], [x, highY, z1], []);
+      straps(`brace-side-${wall}-${bay.index}`, [x, lowY, z0], [x, highY, z1]);
     }
   }
 
-  // Gable ends.
+  /*
+   * Gable ends: an X between the faces of the two columns that bound the cell — the corner column at
+   * the frame line, or a mullion centred on its own x — each bar rising to the rafter's underside
+   * above its own top end, less a hand so the 60 mm strap's edge stays clear of the rafter.
+   */
   for (const wall of ['front', 'back'] as const) {
     const cell = plan.ends[wall];
     if (cell === null || !hasEndWalls(shed) || !wallHasCladding(shed, wall)) continue;
     const z = wall === 'front' ? midGap : shed.length - midGap;
-    const x0 = cell.fromMm + clear;
-    const topAt = (x: number): number =>
-      (hasRidge(shed) ? shed.height + Math.min(x, shed.span - x) * tanPitch : shed.height + x * tanPitch) -
-      RAFTER_DEPTH -
-      20;
-    const x1 = cell.toMm - clear;
+    const left = cell.fromMm <= 0 ? FRAME_LINE + FRAME_SECTION : cell.fromMm + FRAME_SECTION / 2;
+    const right = cell.toMm >= shed.span ? shed.span - FRAME_LINE - FRAME_SECTION : cell.toMm - FRAME_SECTION / 2;
+    const x0 = left + 10;
+    const x1 = right - 10;
     if (x1 - x0 < 200) continue;
-    straps(
-      `brace-end-${wall}`,
-      [x0, lowY, z],
-      [x1, Math.min(topAt(x0), topAt(x1)), z],
-      [],
+    parts.push(
+      braceBar(`brace-end-${wall}-a`, [x0, lowY, z], [x1, rafter.underside(x1) - BRACE_UNDER_RAFTER, z], 60, 8, BRACING_COLOR),
+      braceBar(`brace-end-${wall}-b`, [x1, lowY, z], [x0, rafter.underside(x0) - BRACE_UNDER_RAFTER, z], 60, 8, BRACING_COLOR),
     );
   }
 
-  // Roof plane.
-  const lines = positionsFromWidths(bayWidthsFor(shed));
-  const drop = ROOF_SHEET / 2 + PURLIN_SECTION + 40;
+  /*
+   * Roof plane: just under the purlins, inside the frame. Along the length the end bays stop at the
+   * end rafter's inner face (the bay line is the cladding, the rafter stands in from it); across, a cell
+   * at the eave starts over the column, and one at the ridge or a mullion keeps 60 mm off it.
+   */
+  const purlins = purlinUnderside(shed, roof);
+  const inset = FRAME_LINE + FRAME_SECTION / 2;
+  const zAt = (line: number): number => clamp(line, inset, shed.length - inset);
   for (const cell of plan.roof) {
-    const z0 = (lines[cell.bay] ?? 0) + clear;
-    const z1 = (lines[cell.bay + 1] ?? shed.length) - clear;
-    const x0 = cell.fromMm + 60;
-    const x1 = cell.toMm - 60;
+    const z0 = zAt(bayLines[cell.bay] ?? 0) + clear;
+    const z1 = zAt(bayLines[cell.bay + 1] ?? shed.length) - clear;
+    const x0 = cell.fromMm <= 0 ? inset : cell.fromMm + 60;
+    const x1 = cell.toMm >= shed.span ? shed.span - inset : cell.toMm - 60;
     if (x1 - x0 < 100 || z1 - z0 < 200) continue;
-    const yAt = (x: number): number =>
-      (hasRidge(shed)
-        ? shed.height + Math.min(x, shed.span - x) * tanPitch
-        : shed.height + x * tanPitch) - drop;
-    straps(`brace-roof-${cell.slope}-${cell.bay}-${Math.round(cell.fromMm)}`, [x0, yAt(x0), z0], [x1, yAt(x1), z1], []);
+    // Half the strap's 8 mm plus a 2 mm gap under the purlin.
+    const yAt = (x: number): number => purlins(x) - 6;
+    straps(`brace-roof-${cell.slope}-${cell.bay}-${Math.round(cell.fromMm)}`, [x0, yAt(x0), z0], [x1, yAt(x1), z1]);
   }
-  void roof;
 
   return parts;
 }
 
 /** Bracing colour: a light galvanised grey, brighter than the frame so the X reads. */
 export const BRACING_COLOR = '#c3c8cc';
+
+/** How far a gable-end strap's top stops under the rafter, so its 60 mm edge never cuts into it, mm. */
+const BRACE_UNDER_RAFTER = 40;
+
+/**
+ * The underside of the purlins at `x`, mm: the plane the roof bracing sits under.
+ *
+ * A gable's rows rise from the eave (`height − eaveDrop`, at the frame line) to the ridge; a
+ * skillion's follow the roof from the low wall to the high one. Either way the purlin hangs under the
+ * 40 mm roof sheet, so its underside is the roof line less half the sheet and the whole section.
+ */
+export function purlinUnderside(shed: DimensionedShed, roof: RoofGeometry): (x: number) => number {
+  const below = ROOF_SHEET / 2 + PURLIN_SECTION;
+  if (hasRidge(shed)) {
+    const eaveY = shed.height - roof.eaveDrop;
+    return (x) => {
+      const t = (Math.min(x, shed.span - x) - FRAME_LINE) / (shed.span / 2 - FRAME_LINE);
+      return eaveY + (roof.ridgeY - eaveY) * Math.max(0, t) - below;
+    };
+  }
+  return (x) => shed.height + skillionRiseMm(shed) * (x / shed.span) - below;
+}
 
 /**
  * Roof purlins and wall girts, from the rows the price book chose.
@@ -1473,24 +1501,23 @@ export function purlinAndGirtParts(
    * ceiling under a pitched roof.
    */
   if (layout.purlinRows > 0) {
-    const eaveY = shed.height - roof.eaveDrop;
     /*
      * Purlins sit **under** the roof sheet, not in its plane. The roof is a 40 mm slab whose underside
      * is the reference; a purlin centred exactly on it would be half-buried and its top face coplanar
-     * with the sheet, which flickers. `ROOF_SHEET` is subtracted so the member hangs below.
+     * with the sheet, which flickers. `ROOF_SHEET` is subtracted so the member hangs below
+     * (`purlinUnderside`, which the roof bracing reads too).
      */
-    const belowRoof = ROOF_SHEET / 2 + PURLIN_SECTION / 2;
+    const underside = purlinUnderside(shed, roof);
+    const centreY = (x: number): number => underside(x) + PURLIN_SECTION / 2;
     if (hasRidge(shed)) {
       // Each slope carries its rows from the eave to the ridge, and the ridge row is shared.
       const across = evenPositions(layout.purlinRows, FRAME_LINE, shed.span / 2);
       for (const [index, dx] of across.entries()) {
-        const t = (dx - FRAME_LINE) / (shed.span / 2 - FRAME_LINE);
-        const y = eaveY + ((roof.ridgeY - eaveY) * Math.max(0, t));
         for (const x of index === across.length - 1 ? [shed.span / 2] : [dx, shed.span - dx]) {
           parts.push({
             kind: 'purlin',
             shape: 'box',
-            position: [x, y - belowRoof, shed.length / 2],
+            position: [x, centreY(x), shed.length / 2],
             size: [PURLIN_SECTION, PURLIN_SECTION, run],
             color: '#a3aaae',
             finish: 'metal',
@@ -1507,11 +1534,10 @@ export function purlinAndGirtParts(
         shed.span - FRAME_LINE - PURLIN_SECTION / 2,
       )) {
         // Rows follow the roof plane up from the low wall to the high wall.
-        const y = shed.height + skillionRiseMm(shed) * (x / shed.span);
         parts.push({
           kind: 'purlin',
           shape: 'box',
-          position: [x, y - belowRoof, shed.length / 2],
+          position: [x, centreY(x), shed.length / 2],
           size: [PURLIN_SECTION, PURLIN_SECTION, run],
           color: '#a3aaae',
           finish: 'metal',

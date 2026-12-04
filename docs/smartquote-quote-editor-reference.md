@@ -1420,6 +1420,8 @@ trong mặt phẳng mái vẫn trỏ đúng — có test cho chính công thức
 
 **Mối nối khung (04/12):** kèo cắt đứng ở nóc (`x = span/2`) và ở đường khung (`FRAME_LINE`), dày 150 bằng cột; đỉnh cột, đầu knee brace, bát và đỉnh mullion đều chạm đúng mặt dưới kèo — cùng một hàm `rafterLines` (`structure3d.ts`), vẽ bằng `outline` + `OutlinePart`. Chỉ hình 3D đổi, `golden.ts` diff rỗng. Report: `docs/reports/2026-12-04-frame-joints.md`.
 
+**Giằng chéo (04/12):** giằng đầu hồi là chữ X thật (hai thanh riêng, trước đây trùng nhau), đầu trên ở `rafterLines.underside(x) − 40`, hai đầu nằm trong mặt cột; giằng mái nằm sát mặt dưới xà gồ (`purlinUnderside(x) − 6`), trong kèo đầu hồi và không chìa ra mái hiên; giằng tường bên giữ nguyên. Chỉ hình 3D đổi, `golden.ts` diff rỗng. Report: `docs/reports/2026-12-04-bracing.md`.
+
 ### Cửa — mỗi loại một bộ phần cứng
 
 | Loại | Mảnh |

@@ -21,6 +21,7 @@ import {
   endWallColumnPositions,
   FRAME_GAP,
   FRAME_LINE,
+  FRAME_SECTION,
   frameParts,
   rafterLines,
   gableEndParts,
@@ -31,6 +32,7 @@ import {
   hasEndWalls,
   hasRidge,
   purlinAndGirtParts,
+  purlinUnderside,
   RIDGE_CAP_WING,
   roofGeometry,
   roofParts,
@@ -41,6 +43,7 @@ import {
   structureParts,
   wallHasCladding,
 } from '../structure3d';
+import type { StructurePart } from '../structure3d';
 
 /**
  * The shell: roof, trim, gutters, gable ends and frame.
@@ -1090,6 +1093,66 @@ describe('structureParts', () => {
       if (!part.kind.startsWith('downpipe-')) continue;
       const bottom = part.position[1] - (part.height ?? 0) / 2;
       expect(bottom, part.kind).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('lays the wind bracing on the frame: gable X under the rafter, roof X under the purlins', () => {
+    // Both ends of a strap, from three's `XYZ` Euler: the bar's x axis is (cosβ, sinα·sinβ, −cosα·sinβ).
+    const ends = (part: StructurePart): [number, number, number][] => {
+      const [alpha, beta] = part.rotation ?? [0, 0, 0];
+      const d = [Math.cos(beta), Math.sin(alpha) * Math.sin(beta), -Math.cos(alpha) * Math.sin(beta)];
+      const half = (part.size?.[0] ?? 0) / 2;
+      return [-1, 1].map((sign) => part.position.map((v, k) => v + sign * half * d[k]!) as [number, number, number]);
+    };
+    for (const structureType of ['gable', 'skillion'] as const) {
+      const s = shed({ span: 9000, length: 6000, structureType });
+      const roof = roofGeometry(s);
+      const rafter = rafterLines(s, roof);
+      const purlin = purlinUnderside(s, roof);
+      const parts = structureParts(s, {
+        showRoof: false,
+        frameRows: { purlinRows: 4, purlinSpanMm: 900, girtRows: 3, girtSpanMm: 1200 },
+      });
+      const gable = parts.filter((part) => part.kind.startsWith('brace-end-'));
+      const roofStraps = parts.filter((part) => part.kind.startsWith('brace-roof-'));
+      expect(gable.length, structureType).toBe(4);
+      expect(roofStraps.length, structureType).toBeGreaterThan(0);
+
+      // A real X: each bar's high end is at the other bar's low end.
+      const high = (kind: string) => {
+        const part = gable.find((p) => p.kind === kind)!;
+        return ends(part).reduce((a, b) => (b[1] > a[1] ? b : a));
+      };
+      const low = (kind: string) => {
+        const part = gable.find((p) => p.kind === kind)!;
+        return ends(part).reduce((a, b) => (b[1] < a[1] ? b : a));
+      };
+      expect(Math.abs(high('brace-end-front-a')[0] - high('brace-end-front-b')[0])).toBeGreaterThan(200);
+      expect(high('brace-end-front-a')[0]).toBeCloseTo(low('brace-end-front-b')[0], 0);
+      expect(high('brace-end-front-b')[0]).toBeCloseTo(low('brace-end-front-a')[0], 0);
+
+      for (const part of gable) {
+        const top = high(part.kind);
+        const bottom = low(part.kind);
+        expect(bottom[1], part.kind).toBeCloseTo(200, 0);
+        expect(Math.abs(top[1] - (rafter.underside(top[0]) - 40)), part.kind).toBeLessThan(0.5);
+        for (const [x] of [top, bottom]) {
+          expect(x, part.kind).toBeGreaterThan(FRAME_LINE + FRAME_SECTION);
+          expect(x, part.kind).toBeLessThan(s.span - FRAME_LINE - FRAME_SECTION);
+        }
+      }
+
+      for (const part of roofStraps) {
+        for (const [x, y, z] of ends(part)) {
+          expect(Math.abs(y - (purlin(x) - 6)), part.kind).toBeLessThan(0.5);
+          expect(y, part.kind).toBeLessThan(rafter.top(x));
+          expect(y, part.kind).toBeGreaterThan(rafter.underside(x));
+          expect(x, part.kind).toBeGreaterThanOrEqual(FRAME_LINE - 0.5);
+          expect(x, part.kind).toBeLessThanOrEqual(s.span - FRAME_LINE + 0.5);
+          expect(z, part.kind).toBeGreaterThanOrEqual(FRAME_LINE + FRAME_SECTION - 0.5);
+          expect(z, part.kind).toBeLessThanOrEqual(s.length - FRAME_LINE - FRAME_SECTION + 0.5);
+        }
+      }
     }
   });
 });
