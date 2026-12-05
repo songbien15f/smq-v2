@@ -10,6 +10,8 @@ import {
 } from '@sq/core/domain';
 import { useGuest, focusSelector } from '../store';
 import type { ToolsGroupId } from '../panels';
+import type { DesignFix } from '../designFix';
+import { IconSparkle } from './icons';
 
 /**
  * "Design check" on step ② (plan G-g S9, Q7) — the parts the chip and the rail share.
@@ -73,8 +75,24 @@ export function reviewCountsByGroup(items: readonly AssessmentItem[]): Record<To
   return counts;
 }
 
-/** One finding. A finding with a control is a button that takes the guest to it. */
-export function CheckItem({ item, onGo }: { item: AssessmentItem; onGo?: () => void }) {
+/**
+ * One finding. A finding with a control is a button that takes the guest to it.
+ *
+ * A problem with a rule-based fix (`designFix.ts`) also gets an "AI fix" button under its text, with a
+ * few words saying what it will do, so the press is never a surprise. It is a sibling of the finding's
+ * own button, not inside it: one button cannot hold another.
+ */
+export function CheckItem({
+  item,
+  onGo,
+  fix,
+  onFix,
+}: {
+  item: AssessmentItem;
+  onGo?: () => void;
+  fix?: DesignFix | null;
+  onFix?: (fix: DesignFix, problem: string) => void;
+}) {
   const body = (
     <>
       <span className={`g-check-dot g-check-dot-${item.level}`} aria-hidden="true" />
@@ -88,8 +106,30 @@ export function CheckItem({ item, onGo }: { item: AssessmentItem; onGo?: () => v
     </>
   );
 
+  const fixRow =
+    fix === undefined || fix === null || onFix === undefined ? null : (
+      <span className="g-check-fix">
+        <button
+          type="button"
+          className="g-check-fix-btn"
+          aria-label={`AI fix: ${fix.preview}`}
+          title={fix.preview}
+          onClick={() => onFix(fix, item.title)}
+        >
+          <IconSparkle />
+          AI fix
+        </button>
+        <span className="g-check-fix-preview" aria-hidden="true">{fix.preview}</span>
+      </span>
+    );
+
   if (item.focus === undefined) {
-    return <li className={`g-check-item g-check-${item.level}`}>{body}</li>;
+    return (
+      <li className={`g-check-item g-check-${item.level}`}>
+        {fixRow === null ? body : <span className="g-check-row">{body}</span>}
+        {fixRow}
+      </li>
+    );
   }
   return (
     <li className={`g-check-item g-check-${item.level}`}>
@@ -105,6 +145,7 @@ export function CheckItem({ item, onGo }: { item: AssessmentItem; onGo?: () => v
       >
         {body}
       </button>
+      {fixRow}
     </li>
   );
 }

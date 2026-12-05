@@ -1,0 +1,10 @@
+desk-3d: toolbar {"x":121,"y":202.796875,"width":841.578125,"height":48}
+desk-3d: full screen btn {"x":835.78125,"y":206.796875,"width":122.796875,"height":40}
+desk-3d-card: toolbar {"x":459,"y":202.796875,"width":841.578125,"height":48}
+desk-3d-card: full screen btn {"x":1173.78125,"y":206.796875,"width":122.796875,"height":40}
+View mode: 1
+Elevations: 1
+Dimensions: 1
+Reset view: 1
+phone-3d: toolbar {"x":16,"y":181.796875,"width":358,"height":94}
+phone-3d: full screen btn {"x":266.046875,"y":227.796875,"width":44,"height":44}

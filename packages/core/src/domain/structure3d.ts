@@ -23,7 +23,7 @@
  * Pure TypeScript: no React, Next.js, Zustand, Konva, or three.
  */
 
-import type { DimensionedShed, WallSide } from './types';
+import type { DimensionedShed, OpeningType, WallSide } from './types';
 import { fallsToBothSides } from './types';
 import { skillionRiseMm } from './roof';
 import { bayWidthsFor, positionsFromWidths } from './bays';
@@ -46,10 +46,29 @@ export const ROOF_SHEET = 40;
  * sheet — the flicker a person sees as "chờp chờp" — so every steel member starts at `WALL_DEPTH`.
  */
 export const WALL_DEPTH = 50;
-/** Frame member section, mm. */
-export const FRAME_SECTION = 150;
-/** Purlin and girt section, mm. */
+/**
+ * Portal column section as drawn, mm (05/12: was 150).
+ *
+ * The book's main columns are C20024–C30024, 203–300 mm deep (`system_lookup_data`, C1); the desktop's
+ * 3D draws them 200 (`GlobalStatus.cs:62-90`, `COLUMN_THICK`). Drawing only — the BOM reads the book.
+ */
+export const FRAME_SECTION = 200;
+/**
+ * The infill decrement the 2D plan and `infillPositions` use, mm. Not a drawn size any more: the 3D
+ * draws girts and purlins `GIRT_SECTION` and door framing `OPENING_SECTION` (05/12).
+ */
 export const PURLIN_SECTION = 100;
+/**
+ * Girt and purlin section as drawn, mm (05/12: was 100). The book's purlins are TopHat 64 or Z150
+ * (`devided.purlin_material`); thin members read as thin next to the frame.
+ */
+export const GIRT_SECTION = 75;
+/**
+ * Door and window jambs, headers and sill trimmers as drawn, mm (05/12: was 100). The book's door
+ * mullion is Z15024 and its header C15012, both 152 deep. Across the wall they fill the girt strip
+ * (`FRAME_GAP`).
+ */
+export const OPENING_SECTION = 150;
 /** Floor slab thickness, mm. */
 export const SLAB = 150;
 /** Thickness of the concrete slab the building stands on, mm. */
@@ -963,18 +982,28 @@ export interface RafterLines {
  * them matched the rafter as drawn.
  */
 export function rafterLines(shed: DimensionedShed, roof: RoofGeometry): RafterLines {
+  /*
+   * The rafter's top stands **one purlin plus a hand below the roof sheet** (04/12, reference photos).
+   *
+   * The roof sheet's centre line passes through (0, height) at the pitch, so its underside at `x` is
+   * `height + run · tan θ − (ROOF_SHEET / 2) / cos θ`. The purlins sit on the rafter and carry the
+   * sheet, so the rafter's top is that underside less `GIRT_SECTION + PURLIN_CLEAR`. Before this the
+   * rafter's top met the sheet at the eave and the ridge and the purlins were sunk into it.
+   */
+  const tan = Math.tan((shed.roofPitchDeg * Math.PI) / 180);
+  const drop = ROOF_SHEET / 2 / Math.cos(Math.atan(tan)) + GIRT_SECTION + PURLIN_CLEAR;
+  const plumbDepth = RAFTER_DEPTH * Math.hypot(1, tan);
   if (hasRidge(shed)) {
     const apexX = shed.span / 2;
-    const slope = (roof.ridgeY - shed.height) / Math.max(1, apexX - FRAME_LINE);
-    const plumbDepth = RAFTER_DEPTH * Math.hypot(1, slope);
-    const top = (x: number): number => shed.height + (Math.min(x, shed.span - x) - FRAME_LINE) * slope;
+    const top = (x: number): number => shed.height + Math.min(x, shed.span - x) * tan - drop;
     return { top, underside: (x) => top(x) - plumbDepth, apexX };
   }
-  const slope = skillionRiseMm(shed) / shed.span;
-  const plumbDepth = RAFTER_DEPTH * Math.hypot(1, slope);
-  const top = (x: number): number => shed.height + x * slope;
+  const top = (x: number): number => shed.height + x * tan - drop;
   return { top, underside: (x) => top(x) - plumbDepth, apexX: undefined };
 }
+
+/** Gap left between a purlin's top and the roof sheet's underside, so the two never share a plane, mm. */
+export const PURLIN_CLEAR = 15;
 
 /**
  * A member drawn as an extruded polygon: `points` in world XY (mm, counter-clockwise), `depth` along z.
@@ -1003,7 +1032,7 @@ function cutMember(
     size: [maxX - minX, maxY - minY, depth],
     outline: points.map(([x, y]) => [x - cx, y - cy] as const),
     color: FRAME_COLOR,
-    finish: 'metal',
+    finish: 'galvanised',
   };
 }
 
@@ -1086,7 +1115,7 @@ export function frameParts(
         position: [x, 12, z],
         size: [plateHalf * 2, 24, plateHalf * 2],
         color: FRAME_COLOR,
-        finish: 'metal',
+        finish: 'galvanised',
       });
     }
     /*
@@ -1137,10 +1166,17 @@ export function frameParts(
   return parts;
 }
 
-/** Frame paint: a neutral steel grey, shared by every member so the frame reads as one system. */
-export const FRAME_COLOR = '#8d9499';
-/** Depth of a rafter, mm. */
-export const RAFTER_DEPTH = 180;
+/**
+ * Frame paint: light galvanised steel, shared by every member so the frame reads as one system.
+ *
+ * The reference photos of 04/12 and the desktop (`GlobalStatus.cs:47-49,56`, `Color.LightGray` for
+ * frame, column, rafter and knee brace) both draw the frame light; the old charcoal read as paint.
+ */
+export const FRAME_COLOR = '#c4c9cd';
+/** Purlins and girts: a shade darker than the frame, so the rows read against the rafters. */
+export const PURLIN_COLOR = '#b3b9be';
+/** Depth of a rafter as drawn, mm (05/12: was 180). The desktop's 3D draws 250 (`RAFTER_WIDTH`); the book's R1 is mostly C25024. */
+export const RAFTER_DEPTH = 250;
 /**
  * The knee brace's cut length when the caller has no rule to hand, mm.
  *
@@ -1195,7 +1231,7 @@ function gussetPart(side: 1 | -1, innerX: number, topY: number, z: number): Stru
     size: [GUSSET_LEG, GUSSET_LEG, 12],
     triangle: { base: GUSSET_LEG, rise: GUSSET_LEG, rightAngle: true, corner: side === -1 ? 'tr' : 'tl' },
     color: FRAME_COLOR,
-    finish: 'metal',
+    finish: 'galvanised',
   };
 }
 
@@ -1230,7 +1266,7 @@ export function braceBar(
     size: [length, widthMm, thicknessMm],
     rotation: [alpha, beta, 0],
     color,
-    finish: 'metal',
+    finish: 'galvanised',
   };
 }
 
@@ -1265,6 +1301,7 @@ export function endWallColumnParts(
     const wallX = (u: number): number => wall.position[0] + u * Math.cos(wall.rotationY);
     const openings = shed.openings.filter((opening) => opening.wall === end);
     const holes = wallHolesFor(shed, end);
+    const frames = openingFrames(shed, end);
 
     for (const raw of positions) {
       const x = Math.round(raw);
@@ -1313,11 +1350,16 @@ export function endWallColumnParts(
        * opening. A **window** leaves the wall below the sill and above the head, so the column is drawn
        * twice, each piece only if it is worth drawing.
        */
-      const head = hole.sill + hole.height;
+      /*
+       * The cut column stands on the opening's own frame (05/12): on the header above a door, and
+       * under the sill trimmer of a window, so no piece of it hangs in the air over the doorway.
+       */
+      const frame = frames[index];
+      const head = frame?.top ?? hole.sill + hole.height;
       const segments: { name: string; from: number; to: number }[] =
         opening.type === 'window'
           ? [
-              { name: 'below', from: 0, to: hole.sill },
+              { name: 'below', from: 0, to: frame?.bottom ?? hole.sill },
               { name: 'above', from: head, to: top },
             ]
           : [{ name: 'head', from: head, to: top }];
@@ -1367,9 +1409,13 @@ export function endWallColumnPositions(
  *
  * Three planes, one rule set (`bracedBays` in `domain/bracingPlan.ts`):
  *
- * - **Side walls**: one X per selected bay, in the 100 mm strip between the cladding and the frame,
- *   stopping clear of the columns and the eave.
- * - **Gable ends**: one X in the selected cell, from the slab up to the rafter's underside.
+ * - **Side walls**: one X per selected bay, in the columns' own plane (centred on the column line,
+ *   inside the girts), stopping clear of the columns and under the rafter.
+ * - **Gable ends**: one X in the selected cell, in the end frame's plane, from the slab up to the
+ *   rafter's underside.
+ *
+ * Wall rods run through the frame, not the girt strip: the girts sit outside the columns (reference
+ * photos 04/12), so a rod in that strip passed straight through every girt row.
  * - **Roof**: one X per cell in the first and last bay, lying just under the purlins.
  *
  * A carport has no walls to brace, so only its roof gets any.
@@ -1381,10 +1427,11 @@ export function bracingParts(
 ): StructurePart[] {
   const parts: StructurePart[] = [];
   const rafter = rafterLines(shed, roof);
-  const midGap = WALL_DEPTH + FRAME_GAP / 2;
+  // The column line: centre of the frame members, in from the cladding by the girt strip.
+  const inset = FRAME_LINE + FRAME_SECTION / 2;
+  const zAt = (line: number): number => clamp(line, inset, shed.length - inset);
   const clear = FRAME_SECTION / 2 + 10;
   const lowY = 200;
-  const highY = shed.height - 100;
   const bayLines = positionsFromWidths(bayWidthsFor(shed));
   /*
    * The second bar of a crossing swaps the two ends' **z**, which crosses a strap that runs along the
@@ -1393,18 +1440,21 @@ export function bracingParts(
    */
   const straps = (kind: string, a: readonly [number, number, number], b: readonly [number, number, number]) => {
     parts.push(
-      braceBar(`${kind}-a`, a, b, 60, 8, BRACING_COLOR),
-      braceBar(`${kind}-b`, [a[0], a[1], b[2]], [b[0], b[1], a[2]], 60, 8, BRACING_COLOR),
+      braceBar(`${kind}-a`, a, b, BRACE_ROD, BRACE_ROD, BRACING_COLOR),
+      braceBar(`${kind}-b`, [a[0], a[1], b[2]], [b[0], b[1], a[2]], BRACE_ROD, BRACE_ROD, BRACING_COLOR),
     );
   };
 
   // Side walls.
   for (const wall of ['left', 'right'] as const) {
     if (!wallHasCladding(shed, wall)) continue;
-    const x = wall === 'left' ? midGap : shed.span - midGap;
+    const x = wall === 'left' ? inset : shed.span - inset;
+    // Under the rafter at the column, as on the gable ends.
+    const highY = rafter.underside(x) - BRACE_UNDER_RAFTER;
     for (const bay of plan.sides[wall]) {
-      const z0 = (bayLines[bay.index] ?? 0) + clear;
-      const z1 = (bayLines[bay.index + 1] ?? shed.length) - clear;
+      // The end bays' outer line is the cladding; the end frame stands in from it.
+      const z0 = zAt(bayLines[bay.index] ?? 0) + clear;
+      const z1 = zAt(bayLines[bay.index + 1] ?? shed.length) - clear;
       if (z1 - z0 < 200) continue;
       straps(`brace-side-${wall}-${bay.index}`, [x, lowY, z0], [x, highY, z1]);
     }
@@ -1418,15 +1468,20 @@ export function bracingParts(
   for (const wall of ['front', 'back'] as const) {
     const cell = plan.ends[wall];
     if (cell === null || !hasEndWalls(shed) || !wallHasCladding(shed, wall)) continue;
-    const z = wall === 'front' ? midGap : shed.length - midGap;
+    /*
+     * In the end frame, but inboard of its centre: the frame's knee brace is 90 mm wide across the
+     * frame on the centre line, and one bar of the X would cut straight through it. 60 mm in leaves the
+     * rod (30 mm) clear of it and still inside the 150 mm column.
+     */
+    const z = wall === 'front' ? inset + END_BRACE_OFFSET : shed.length - inset - END_BRACE_OFFSET;
     const left = cell.fromMm <= 0 ? FRAME_LINE + FRAME_SECTION : cell.fromMm + FRAME_SECTION / 2;
     const right = cell.toMm >= shed.span ? shed.span - FRAME_LINE - FRAME_SECTION : cell.toMm - FRAME_SECTION / 2;
     const x0 = left + 10;
     const x1 = right - 10;
     if (x1 - x0 < 200) continue;
     parts.push(
-      braceBar(`brace-end-${wall}-a`, [x0, lowY, z], [x1, rafter.underside(x1) - BRACE_UNDER_RAFTER, z], 60, 8, BRACING_COLOR),
-      braceBar(`brace-end-${wall}-b`, [x1, lowY, z], [x0, rafter.underside(x0) - BRACE_UNDER_RAFTER, z], 60, 8, BRACING_COLOR),
+      braceBar(`brace-end-${wall}-a`, [x0, lowY, z], [x1, rafter.underside(x1) - BRACE_UNDER_RAFTER, z], BRACE_ROD, BRACE_ROD, BRACING_COLOR),
+      braceBar(`brace-end-${wall}-b`, [x1, lowY, z], [x0, rafter.underside(x0) - BRACE_UNDER_RAFTER, z], BRACE_ROD, BRACE_ROD, BRACING_COLOR),
     );
   }
 
@@ -1436,45 +1491,44 @@ export function bracingParts(
    * at the eave starts over the column, and one at the ridge or a mullion keeps 60 mm off it.
    */
   const purlins = purlinUnderside(shed, roof);
-  const inset = FRAME_LINE + FRAME_SECTION / 2;
-  const zAt = (line: number): number => clamp(line, inset, shed.length - inset);
   for (const cell of plan.roof) {
     const z0 = zAt(bayLines[cell.bay] ?? 0) + clear;
     const z1 = zAt(bayLines[cell.bay + 1] ?? shed.length) - clear;
     const x0 = cell.fromMm <= 0 ? inset : cell.fromMm + 60;
     const x1 = cell.toMm >= shed.span ? shed.span - inset : cell.toMm - 60;
     if (x1 - x0 < 100 || z1 - z0 < 200) continue;
-    // Half the strap's 8 mm plus a 2 mm gap under the purlin.
-    const yAt = (x: number): number => purlins(x) - 6;
+    // The rod runs in the rafters' top plane, under the purlins: half its section below their underside.
+    const yAt = (x: number): number => purlins(x) - BRACE_ROD / 2;
     straps(`brace-roof-${cell.slope}-${cell.bay}-${Math.round(cell.fromMm)}`, [x0, yAt(x0), z0], [x1, yAt(x1), z1]);
   }
 
   return parts;
 }
 
-/** Bracing colour: a light galvanised grey, brighter than the frame so the X reads. */
-export const BRACING_COLOR = '#c3c8cc';
+/** Bracing colour: dark steel cable, so a thin rod still reads against the light frame. */
+export const BRACING_COLOR = '#5f666b';
+/**
+ * Thickness of a bracing rod, mm: a thin cable, as in the reference photos (04/12).
+ *
+ * The desktop draws each wind brace as a solid cylinder of radius 20 mm
+ * (`GlobalStatus.cs:109` `WINDBRACING_RADIUS`, `WindBracing3D.cs:108`); a 30 mm square rod reads the
+ * same at any viewing distance and keeps `braceBar`'s orientation maths.
+ */
+export const BRACE_ROD = 30;
 
 /** How far a gable-end strap's top stops under the rafter, so its 60 mm edge never cuts into it, mm. */
 const BRACE_UNDER_RAFTER = 40;
+/** How far a gable-end rod sits inboard of the end frame's centre line, clear of its knee brace, mm. */
+const END_BRACE_OFFSET = 60;
 
 /**
  * The underside of the purlins at `x`, mm: the plane the roof bracing sits under.
  *
- * A gable's rows rise from the eave (`height − eaveDrop`, at the frame line) to the ridge; a
- * skillion's follow the roof from the low wall to the high one. Either way the purlin hangs under the
- * 40 mm roof sheet, so its underside is the roof line less half the sheet and the whole section.
+ * The purlins **sit on the rafters** (04/12, reference photos), so this is the rafter's top edge —
+ * one description, read by the purlins and the roof bracing alike.
  */
 export function purlinUnderside(shed: DimensionedShed, roof: RoofGeometry): (x: number) => number {
-  const below = ROOF_SHEET / 2 + PURLIN_SECTION;
-  if (hasRidge(shed)) {
-    const eaveY = shed.height - roof.eaveDrop;
-    return (x) => {
-      const t = (Math.min(x, shed.span - x) - FRAME_LINE) / (shed.span / 2 - FRAME_LINE);
-      return eaveY + (roof.ridgeY - eaveY) * Math.max(0, t) - below;
-    };
-  }
-  return (x) => shed.height + skillionRiseMm(shed) * (x / shed.span) - below;
+  return rafterLines(shed, roof).top;
 }
 
 /**
@@ -1502,83 +1556,266 @@ export function purlinAndGirtParts(
    */
   if (layout.purlinRows > 0) {
     /*
-     * Purlins sit **under** the roof sheet, not in its plane. The roof is a 40 mm slab whose underside
-     * is the reference; a purlin centred exactly on it would be half-buried and its top face coplanar
-     * with the sheet, which flickers. `ROOF_SHEET` is subtracted so the member hangs below
-     * (`purlinUnderside`, which the roof bracing reads too).
+     * Purlins sit **on** the rafters and under the roof sheet (`rafterLines` leaves exactly the room).
+     * The outermost row on each side is the eave purlin: it sits over the column head, its outer face
+     * on the frame line, the member the reference photos show along the top of each side wall.
      */
     const underside = purlinUnderside(shed, roof);
-    const centreY = (x: number): number => underside(x) + PURLIN_SECTION / 2;
+    const centreY = (x: number): number => underside(x) + GIRT_SECTION / 2;
+    const purlin = (x: number): StructurePart => ({
+      kind: 'purlin',
+      shape: 'box',
+      position: [x, centreY(x), shed.length / 2],
+      size: [GIRT_SECTION, GIRT_SECTION, run],
+      color: PURLIN_COLOR,
+      finish: 'galvanised',
+    });
+    const eaveX = FRAME_LINE + GIRT_SECTION / 2;
     if (hasRidge(shed)) {
       // Each slope carries its rows from the eave to the ridge, and the ridge row is shared.
-      const across = evenPositions(layout.purlinRows, FRAME_LINE, shed.span / 2);
+      const across = evenPositions(layout.purlinRows, eaveX, shed.span / 2);
       for (const [index, dx] of across.entries()) {
         for (const x of index === across.length - 1 ? [shed.span / 2] : [dx, shed.span - dx]) {
-          parts.push({
-            kind: 'purlin',
-            shape: 'box',
-            position: [x, centreY(x), shed.length / 2],
-            size: [PURLIN_SECTION, PURLIN_SECTION, run],
-            color: '#a3aaae',
-            finish: 'metal',
-          });
+          parts.push(purlin(x));
         }
       }
     } else {
-      // A skillion falls along the length, so its rows step down `z` at one x each… except a
-      // purlin still runs along z, so its rows step in *x*. Sitting them at the wall height is the
-      // honest approximation: the slope is under 15° and the row positions are the book's count.
-      for (const x of evenPositions(
-        layout.purlinRows,
-        FRAME_LINE + PURLIN_SECTION / 2,
-        shed.span - FRAME_LINE - PURLIN_SECTION / 2,
-      )) {
-        // Rows follow the roof plane up from the low wall to the high wall.
-        parts.push({
-          kind: 'purlin',
-          shape: 'box',
-          position: [x, centreY(x), shed.length / 2],
-          size: [PURLIN_SECTION, PURLIN_SECTION, run],
-          color: '#a3aaae',
-          finish: 'metal',
-        });
-      }
+      // A skillion's rows step across the span from the low eave to the high one, on the rafter.
+      for (const x of evenPositions(layout.purlinRows, eaveX, shed.span - eaveX)) parts.push(purlin(x));
     }
   }
 
   /*
-   * Girts run horizontally: along each long wall and across each end wall, at the same heights on
-   * all four faces. Like the columns they stand **behind** the cladding, never on its plane.
+   * Girts run horizontally **outside the columns**, in the strip between the column's outer face
+   * (`FRAME_LINE`) and the cladding (`WALL_DEPTH`) — where the reference photos fix them, and the
+   * strip `FRAME_GAP` was left empty for. The rows divide each wall's column height evenly, none on
+   * the slab: a girt at the floor is a member nobody bolts there.
    */
-  for (const y of evenPositions(layout.girtRows, PURLIN_SECTION, shed.height - PURLIN_SECTION)) {
-    for (const x of [FRAME_LINE + PURLIN_SECTION / 2, shed.span - FRAME_LINE - PURLIN_SECTION / 2]) {
-      // The high wall of a skillion is taller, so its rows are spread over the extra height.
-      const girtY = x > shed.span / 2 ? y * ((shed.height + skillionRiseMm(shed)) / shed.height) : y;
-      parts.push({
-        kind: 'girt-side',
-        shape: 'box',
-        // Runs between the end walls, so its ends are not coplanar with their outside faces.
-        position: [x, girtY, shed.length / 2],
-        size: [PURLIN_SECTION, PURLIN_SECTION, shed.length - FRAME_LINE * 2],
-        color: '#a3aaae',
-        finish: 'metal',
-      });
-    }
-    if (hasEndWalls(shed)) {
-      // The frame line, behind the end wall's cladding.
-      for (const z of [FRAME_LINE + PURLIN_SECTION / 2, shed.length - FRAME_LINE - PURLIN_SECTION / 2]) {
+  const lines = rafterLines(shed, roof);
+  const girtCentre = WALL_DEPTH + FRAME_GAP / 2;
+  const rowsUnder = (columnTop: number): number[] =>
+    Array.from({ length: layout.girtRows }, (_unused, k) => ((k + 1) * columnTop) / (layout.girtRows + 1));
+  /*
+   * A row stops at each opening it would cross (05/12): it ends against the opening's jamb, and a
+   * row clear above the header runs through. One run per row when the wall has no opening.
+   */
+  for (const [x, columnTop, side] of [
+    [girtCentre, lines.underside(FRAME_LINE), 'left'],
+    [shed.span - girtCentre, lines.underside(shed.span - FRAME_LINE), 'right'],
+  ] as const) {
+    const frames = openingFrames(shed, side);
+    for (const y of rowsUnder(columnTop)) {
+      // The full length: the side girt turns the corner, and the end girt stops at its inner face.
+      for (const [from, to] of girtRuns(WALL_DEPTH, shed.length - WALL_DEPTH, y, frames)) {
         parts.push({
-          kind: 'girt-end',
+          kind: 'girt-side',
           shape: 'box',
-          position: [shed.span / 2, y, z],
-          size: [shed.span - FRAME_LINE * 2, PURLIN_SECTION, PURLIN_SECTION],
-          color: '#a3aaae',
-          finish: 'metal',
+          position: [x, y, (from + to) / 2],
+          size: [GIRT_SECTION, GIRT_SECTION, to - from],
+          color: PURLIN_COLOR,
+          finish: 'galvanised',
         });
       }
     }
   }
+  if (hasEndWalls(shed)) {
+    // The lower wall's column height, so a skillion's end girts stay under its low rafter.
+    const endTop = Math.min(lines.underside(FRAME_LINE), lines.underside(shed.span - FRAME_LINE));
+    const endFrames = { front: openingFrames(shed, 'front'), back: openingFrames(shed, 'back') };
+    for (const y of rowsUnder(endTop)) {
+      for (const [z, end] of [[girtCentre, 'front'], [shed.length - girtCentre, 'back']] as const) {
+        for (const [from, to] of girtRuns(FRAME_LINE, shed.span - FRAME_LINE, y, endFrames[end])) {
+          parts.push({
+            kind: 'girt-end',
+            shape: 'box',
+            position: [(from + to) / 2, y, z],
+            size: [to - from, GIRT_SECTION, GIRT_SECTION],
+            color: PURLIN_COLOR,
+            finish: 'galvanised',
+          });
+        }
+      }
+    }
+  }
 
+  return parts;
+}
+
+/**
+ * How far a roller door's header sits above the door's head, mm, by series: the room its drum needs.
+ * The same figures the BOM cuts the posts to (`POST_ABOVE_DOOR` in `lib/bom/doorFrames.ts`); a door
+ * with no series is read as `B`, as there.
+ */
+const ROLLER_HEADER_ALLOWANCE: Record<'A' | 'AA' | 'B', number> = { A: 150, AA: 150, B: 290 };
+
+/**
+ * One opening's frame on its wall, in world millimetres (05/12).
+ *
+ * `lo`/`hi` are the opening's edges along the wall's girt axis — world `z` on a side wall, world `x`
+ * on an end wall. Vertically the frame covers `bottom … top`: a door from the slab to the top of its
+ * header, a window from under its sill trimmer to the top of its header. A plain `opening` has no
+ * frame (`framed: false`) and covers just the hole: the girts stop at it and nothing else is added.
+ */
+export interface OpeningFrame {
+  type: OpeningType;
+  lo: number;
+  hi: number;
+  sill: number;
+  head: number;
+  /** Bottom of the framed region, mm. */
+  bottom: number;
+  /** Underside of the header, mm (the hole's head for a plain opening). */
+  headerY: number;
+  /** Top of the framed region, mm. */
+  top: number;
+  framed: boolean;
+}
+
+/**
+ * The frames of the openings on one wall, in the order `wallHolesFor` returns the holes (the order of
+ * `shed.openings` on that wall), so index `i` is hole `i`.
+ */
+export function openingFrames(shed: DimensionedShed, side: WallSide): OpeningFrame[] {
+  const openings = shed.openings.filter((opening) => opening.wall === side);
+  if (openings.length === 0) return [];
+  const holes = wallHolesFor(shed, side);
+  const { position, rotationY } = wallGeometryFor(shed, side);
+  const isEnd = side === 'front' || side === 'back';
+  // A wall's local `u` in world terms: `x = px + u·cos r` on an end wall, `z = pz − u·sin r` on a side.
+  const along = (u: number): number =>
+    isEnd ? position[0] + u * Math.round(Math.cos(rotationY)) : position[2] - u * Math.round(Math.sin(rotationY));
+  const lines = rafterLines(shed, roofGeometry(shed));
+  const frames: OpeningFrame[] = [];
+
+  for (const [i, hole] of holes.entries()) {
+    const opening = openings[i];
+    if (opening === undefined) continue;
+    const a = along(hole.u);
+    const b = along(hole.u + hole.width);
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    const sill = hole.sill;
+    const head = hole.sill + hole.height;
+    if (opening.type === 'opening') {
+      frames.push({ type: opening.type, lo, hi, sill, head, bottom: sill, headerY: head, top: head, framed: false });
+      continue;
+    }
+    // The steel must stay under the roof: the eave on a side wall, the lower end of the rafter over
+    // the frame on an end wall.
+    const wallTop =
+      side === 'left'
+        ? lines.underside(FRAME_LINE)
+        : side === 'right'
+          ? lines.underside(shed.span - FRAME_LINE)
+          : Math.min(
+              lines.underside(clamp(lo - OPENING_SECTION, FRAME_LINE, shed.span - FRAME_LINE)),
+              lines.underside(clamp(hi + OPENING_SECTION, FRAME_LINE, shed.span - FRAME_LINE)),
+            );
+    const allowance =
+      opening.type === 'roller_door' ? ROLLER_HEADER_ALLOWANCE[opening.series ?? 'B'] ?? ROLLER_HEADER_ALLOWANCE.B : 0;
+    const headerY = Math.max(head, Math.min(head + allowance, wallTop - OPENING_SECTION));
+    const bottom = sill > 0 ? Math.max(0, sill - OPENING_SECTION) : 0;
+    frames.push({
+      type: opening.type,
+      lo,
+      hi,
+      sill,
+      head,
+      bottom,
+      headerY,
+      top: headerY + OPENING_SECTION,
+      framed: true,
+    });
+  }
+  return frames;
+}
+
+/**
+ * The runs one girt row is cut into on a wall with openings, as `[from, to]` along the girt axis.
+ *
+ * A row whose band crosses an opening's framed height stops against the frame: at the jamb's outer
+ * face for a framed opening, at the hole's edge for a plain one. A piece shorter than 1 mm is dropped.
+ */
+function girtRuns(from: number, to: number, y: number, frames: readonly OpeningFrame[]): [number, number][] {
+  let runs: [number, number][] = [[from, to]];
+  const half = GIRT_SECTION / 2;
+  for (const frame of frames) {
+    if (y + half <= frame.bottom || y - half >= frame.top) continue;
+    const margin = frame.framed ? OPENING_SECTION : 0;
+    const cutFrom = frame.lo - margin;
+    const cutTo = frame.hi + margin;
+    runs = runs.flatMap(([a, b]): [number, number][] => {
+      if (cutTo <= a || cutFrom >= b) return [[a, b]];
+      const pieces: [number, number][] = [
+        [a, Math.min(b, cutFrom)],
+        [Math.max(a, cutTo), b],
+      ];
+      return pieces.filter(([p, q]) => q - p >= 1);
+    });
+  }
+  return runs;
+}
+
+/**
+ * The steel around each door and window (05/12): two jamb posts, a header, and a sill trimmer under a
+ * window. The client's reference (Quotec, Frame view) frames every roller door this way, and the BOM
+ * already prices the roller door's header and posts (`lib/bom/doorFrames.ts`); this draws them.
+ *
+ * The members are `OPENING_SECTION` wide, in the girt strip, so the cut girts end against the jambs. A jamb is
+ * left out where a column of the frame already stands at that edge (outside the hole): the column is
+ * the door's post there, the case `rollerDoorColumnCount` returns fewer posts for.
+ */
+export function openingFrameParts(shed: DimensionedShed, mullions: readonly number[]): StructurePart[] {
+  const parts: StructurePart[] = [];
+  const girtCentre = WALL_DEPTH + FRAME_GAP / 2;
+  const inset = FRAME_LINE + FRAME_SECTION / 2;
+  const sideColumns = positionsFromWidths(bayWidthsFor(shed)).map((z) => clamp(z, inset, shed.length - inset));
+  const endColumns = [inset, shed.span - inset, ...mullions];
+  const sides: WallSide[] = hasEndWalls(shed) ? ['front', 'back', 'left', 'right'] : ['left', 'right'];
+
+  for (const side of sides) {
+    const frames = openingFrames(shed, side);
+    if (frames.length === 0) continue;
+    const isEnd = side === 'front' || side === 'back';
+    const plane =
+      side === 'front'
+        ? girtCentre
+        : side === 'back'
+          ? shed.length - girtCentre
+          : side === 'left'
+            ? girtCentre
+            : shed.span - girtCentre;
+    const columns = isEnd ? endColumns : sideColumns;
+    const box = (kind: string, centre: number, length: number, y0: number, y1: number): StructurePart => ({
+      kind,
+      shape: 'box',
+      position: isEnd ? [centre, (y0 + y1) / 2, plane] : [plane, (y0 + y1) / 2, centre],
+      size: isEnd ? [length, y1 - y0, FRAME_GAP] : [FRAME_GAP, y1 - y0, length],
+      color: PURLIN_COLOR,
+      finish: 'galvanised',
+    });
+
+    for (const [i, frame] of frames.entries()) {
+      if (!frame.framed) continue;
+      const tag = `${side}-${i}`;
+      const outerLo = frame.lo - OPENING_SECTION;
+      const outerHi = frame.hi + OPENING_SECTION;
+      for (const [edge, centre] of [
+        ['lo', frame.lo - OPENING_SECTION / 2],
+        ['hi', frame.hi + OPENING_SECTION / 2],
+      ] as const) {
+        const onColumn = columns.some(
+          (c) => (c <= frame.lo || c >= frame.hi) && Math.abs(c - centre) < (FRAME_SECTION + OPENING_SECTION) / 2,
+        );
+        if (onColumn || frame.headerY - frame.bottom < 1) continue;
+        parts.push(box(`opening-jamb-${tag}-${edge}`, centre, OPENING_SECTION, frame.bottom, frame.headerY));
+      }
+      parts.push(box(`opening-header-${tag}`, (outerLo + outerHi) / 2, outerHi - outerLo, frame.headerY, frame.top));
+      if (frame.sill > 0 && frame.sill - frame.bottom >= 1) {
+        parts.push(box(`opening-sill-${tag}`, (outerLo + outerHi) / 2, outerHi - outerLo, frame.bottom, frame.sill));
+      }
+    }
+  }
   return parts;
 }
 
@@ -1635,6 +1872,8 @@ export function structureParts(shed: DimensionedShed, options: ShellOptions): St
     }),
     ...endWallColumnParts(shed, mullions),
     ...purlinAndGirtParts(shed, options.frameRows),
+    // The frame around each door and window, which the girts above stop against (05/12).
+    ...openingFrameParts(shed, mullions),
     // Bracing is frame, not roof: it stays when the roof is lifted off.
     ...bracingParts(shed, roof, plan),
   ];

@@ -56,7 +56,11 @@ export const OPENING_SHORT: Record<GuestOpeningKind, string> = {
   window: 'Window',
 };
 
-export type Fit = { ok: true; design: GuestDesignInput } | { ok: false; reason: string };
+/**
+ * The outcome of an edit. `notice` is set when the edit went through but changed something the guest did
+ * not ask for (a door shrunk to fit a bay), so the page can say so instead of changing it silently.
+ */
+export type Fit = { ok: true; design: GuestDesignInput; notice?: string } | { ok: false; reason: string };
 
 /** The engine's view of a design, or null when its size cannot be built (core's own check). */
 export function shedOf(design: GuestDesignInput, type: GuestBuildingTypeSpec): DimensionedShed | null {
@@ -193,7 +197,13 @@ export function positionOf(design: GuestDesignInput, type: GuestBuildingTypeSpec
   return null;
 }
 
-/** Put opening `index` on another wall, centred or as near the centre as it fits. */
+/**
+ * Put opening `index` on another wall, centred or as near the centre as it fits.
+ *
+ * A side wall only takes a door inside one bay, clear of the portal columns (core's R13), so a door
+ * that fits an end wall may fit no bay of a side wall. Then the next smaller size chip that fits is
+ * used, widest first, and `notice` says so; if none fits, the bay rule's reason is returned.
+ */
 export function setOpeningWall(
   design: GuestDesignInput,
   type: GuestBuildingTypeSpec,
@@ -205,7 +215,23 @@ export function setOpeningWall(
   if (spec === undefined || shed === null) return { ok: false, reason: 'Fix the building size first.' };
   const next: GuestOpeningSpec = { ...spec, wall };
   const fit = nearestLegalGuestOffset(design, type, index, next, snap(centreOf(shed, wall, spec.size.width)));
-  return fit.ok ? { ok: true, design: withOpening(design, index, { ...next, offset: fit.offset }) } : fit;
+  if (fit.ok) return { ok: true, design: withOpening(design, index, { ...next, offset: fit.offset }) };
+
+  const smaller = (ruleFor(type, spec.type)?.sizes ?? [])
+    .filter((size) => size.width < spec.size.width)
+    .sort((a, b) => b.width - a.width || b.height - a.height);
+  for (const size of smaller) {
+    const resized: GuestOpeningSpec = { ...next, size: { ...size } };
+    const tried = nearestLegalGuestOffset(design, type, index, resized, snap(centreOf(shed, wall, size.width)));
+    if (tried.ok) {
+      return {
+        ok: true,
+        design: withOpening(design, index, { ...resized, offset: tried.offset }),
+        notice: `The ${sizeLabel(spec.size)} ${spec.type === 'pa_door' ? 'PA door' : OPENING_SHORT[spec.type].toLowerCase()} is too wide for a bay on the ${WALL_NAMES[wall].toLowerCase()} wall, so it is now ${sizeLabel(size)}.`,
+      };
+    }
+  }
+  return fit;
 }
 
 /** Change opening `index` to another size chip, keeping its centre where it was if it still fits. */

@@ -78,12 +78,16 @@ export const OPS_SCHEMA = {
           properties: { width: { type: 'number' }, height: { type: 'number' } },
         },
         offset: optionalNumber,
+        bay: optionalNumber,
+        fromPost: optionalNumber,
       }),
       opBranch('removeOpening', { index: { type: 'number' } }),
       opBranch('moveOpening', {
         index: { type: 'number' },
         wall: { type: 'string', enum: ['front', 'back', 'left', 'right'] },
-        offset: { type: 'number' },
+        offset: optionalNumber,
+        bay: optionalNumber,
+        fromPost: optionalNumber,
       }),
       opBranch('resizeOpening', {
         index: { type: 'number' },

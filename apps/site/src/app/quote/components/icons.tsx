@@ -49,6 +49,26 @@ export const IconRestart = (p: IconProps) => (
   </Svg>
 );
 
+/** Four corners pointing out: show the workspace on the whole screen. */
+export const IconFullscreen = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4.5 9V4.5H9" />
+    <path d="M15 4.5h4.5V9" />
+    <path d="M19.5 15v4.5H15" />
+    <path d="M9 19.5H4.5V15" />
+  </Svg>
+);
+
+/** Four corners pointing in: leave full screen. */
+export const IconFullscreenExit = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 4.5V9H4.5" />
+    <path d="M19.5 9H15V4.5" />
+    <path d="M15 19.5V15h4.5" />
+    <path d="M4.5 15H9v4.5" />
+  </Svg>
+);
+
 // ---------------------------------------------------------------- building types (tab ①)
 // The admin picks one of these per type (`config.icon`); new icons need a new enum value first.
 
@@ -344,5 +364,20 @@ export const IconInfo = (p: IconProps) => (
     <circle cx="12" cy="12" r="8.5" />
     <path d="M12 11v5.5" />
     <path d="M12 7.8h.01" strokeWidth="2.5" />
+  </Svg>
+);
+
+/** A curved arrow back: reply to one message in the assistant's thread. */
+export const IconReply = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9.5 7.5L5 12l4.5 4.5" />
+    <path d="M5.5 12H14a5 5 0 0 1 5 5v1" />
+  </Svg>
+);
+
+/** A cross: dismiss a small thing (the reply quote above the composer). */
+export const IconCross = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M7 7l10 10M17 7L7 17" />
   </Svg>
 );

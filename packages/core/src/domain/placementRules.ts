@@ -18,6 +18,9 @@
  *   is a refusal a wall run alone cannot express.
  * - **the roof-sheet grid (R12)** — `skylightSnap.ts` owns the sheet layout, so the rule
  *   reads it there instead of guessing a pitch.
+ * - **side-wall portal columns (R13)** — a door on a side wall lies inside one bay, clear of each
+ *   portal column, unless a carry beam claims it (`sideWallRangesMm`). The column width is an
+ *   assumed constant until the plan model carries the real section (KNOWN-DEVIATIONS).
  *
  * What is still absent is **track segment lengths (R11)**: a sliding door's track is not
  * an object in this model, so a rule about how it is cut has nothing to look at. It stays
@@ -29,6 +32,7 @@
 
 import type { Opening, ShedConfig, WallSide, DimensionedShed } from './types';
 import { nearestWall, planPointToWallU } from './placement';
+import { bayWidthsFor, positionsFromWidths } from './bays';
 
 /** Clearance from either end of a wall, mm. The desktop's own figure. */
 const WALL_MARGIN = 100;
@@ -60,6 +64,111 @@ const INFILL_OVERRIDE_MAX_SPAN = 4000;
  * it — so being a little generous is the safe direction: it refuses rather than places.
  */
 const DOOR_SPACING_MM = 250;
+
+/** Rounds up to the next multiple of 50 mm, the desktop's `RoundUpTo50`. */
+function roundUpTo50(mm: number): number {
+  return Math.ceil(mm / 50) * 50;
+}
+
+/**
+ * The flange width of a portal column, mm, assumed when no price book is at hand.
+ *
+ * The desktop reads it from the frame table (`cost_frame.width` of the internal column, doubled
+ * for a double column). The shipped book's common columns are C15024 (64), C20024 (76) and C25024 (71).
+ * 75 covers all three after the round-up to 50. A C30024 (96) would need 50 mm more on each side.
+ * That case is a row in `KNOWN-DEVIATIONS.md`.
+ */
+const ASSUMED_COLUMN_WIDTH_MM = 75;
+/** `DDesign.SideRoomRDoor` / `SideRoomOtherDoor` (`Framework/Plan/.../Dicts/DDesign.cs:8-9`). */
+const SIDE_ROOM_ROLLER_MM = 225;
+const SIDE_ROOM_OTHER_MM = 75;
+/**
+ * The end wall's girt depth rounded up to 50, mm (`WallDataService` `WallDepth`). It is added at a
+ * corner of a side wall, where the end wall's girts take up room beside the corner column. A TopHat
+ * 64 girt gives 100.
+ */
+const END_WALL_DEPTH_MM = 100;
+
+/**
+ * How far a door on a side wall keeps from a portal column, mm.
+ *
+ * The desktop's `SpaceToColumnBayRDoor = (MainColumWidth + 225).RoundUpTo50()` and
+ * `SpaceToColumnBayOtherDoor = (MainColumWidth + 75).RoundUpTo50()` (`WallDataService.cs:87-130`).
+ * The room is for the door's own jamb and, for a roller door, its guides and drum brackets.
+ */
+export function bayColumnClearanceMm(type: Opening['type']): number {
+  return roundUpTo50(ASSUMED_COLUMN_WIDTH_MM + (type === 'roller_door' ? SIDE_ROOM_ROLLER_MM : SIDE_ROOM_OTHER_MM));
+}
+
+/** True for the two long walls, the ones the portal frames stand in. */
+export function isSideWall(wall: WallSide): boolean {
+  return wall === 'left' || wall === 'right';
+}
+
+/**
+ * Where on a side wall an opening `width` wide may start, one `[from, to]` range of left offsets per
+ * bay that has room (mm, wall-local, the same `u` as `Opening.offset`).
+ *
+ * The desktop builds a side wall bay by bay (`IBaySideWall`, one wall object per bay), so a door
+ * always lies inside one bay. `WallSpaceServices.GetListSpaceAvailOnWall` pads each bay by the column
+ * clearance, plus the end wall's depth at a corner. A door may only cross a column when a carry
+ * beam is under it (`AddingRuleFuncs.IsConflictColumnBay`); `placeOpening` checks that, not this.
+ */
+export function sideWallRangesMm(
+  shed: DimensionedShed,
+  wall: WallSide,
+  type: Opening['type'],
+  width: number,
+): [number, number][] {
+  const length = shed.length;
+  const clearance = bayColumnClearanceMm(type);
+  const corner = clearance + END_WALL_DEPTH_MM;
+  const grid = positionsFromWidths(bayWidthsFor(shed));
+  const ranges: [number, number][] = [];
+  for (let i = 0; i + 1 < grid.length; i++) {
+    // The left wall is seen from outside with its left corner at the back (`u = length − y`).
+    const a = wall === 'left' ? length - grid[i + 1]! : grid[i]!;
+    const b = wall === 'left' ? length - grid[i]! : grid[i + 1]!;
+    const from = a + (a <= 0 ? corner : clearance);
+    const to = b - (b >= length ? corner : clearance) - width;
+    if (from <= to) ranges.push([from, to]);
+  }
+  return ranges;
+}
+
+/**
+ * The bay a side-wall door this wide needs, mm: `[at a corner, between two columns]`. The first is
+ * for the first or last bay (it also clears the end wall), the second for a bay in the middle.
+ * The Guest assistant gives these to the model so "widen that bay" widens it far enough.
+ */
+export function sideWallBayNeededMm(type: Opening['type'], width: number): [number, number] {
+  return bayNeededMm(type, width);
+}
+
+/** The bay a door this wide needs, mm: `[at a corner, between two columns]`. */
+function bayNeededMm(type: Opening['type'], width: number): [number, number] {
+  const clearance = bayColumnClearanceMm(type);
+  return [width + 2 * clearance + END_WALL_DEPTH_MM, width + 2 * clearance];
+}
+
+/** Opening names for a sentence. */
+const OPENING_WORD: Record<Opening['type'], string> = {
+  roller_door: 'roller door',
+  pa_door: 'personal-access door',
+  sliding_door: 'sliding door',
+  window: 'window',
+  opening: 'opening',
+};
+
+/**
+ * Why no bay of this side wall takes the opening: names the bay it needs.
+ * Used as the refusal sentence, so it is written for the customer.
+ */
+export function sideWallNoBayReason(type: Opening['type'], width: number, wall: WallSide): string {
+  const [atCorner, between] = bayNeededMm(type, width);
+  const clearance = bayColumnClearanceMm(type);
+  return `A ${width} mm ${OPENING_WORD[type]} on the ${wall} wall has to fit between two frame posts, ${clearance} mm clear of each. No bay here is wide enough: it needs a bay of ${atCorner} mm at the end of the shed, or ${between} mm in the middle. Choose a narrower size, widen a bay, or put it on an end wall.`;
+}
 
 /** One suggestion that would make the placement legal. */
 export interface OpeningProposal {
@@ -193,6 +302,29 @@ export function placeOpening(
   }
 
   const u = offsetFor(request, run);
+
+  // R13 — on a side wall the door lies inside one bay, clear of the portal columns, unless a carry
+  // beam claims it (the desktop's `IsConflictColumnBay`). Before R1, because its corner room is wider.
+  const carried = shed.options.some((option) => option.kind === 'carry_beam' && option.openingId === request.id);
+  if (isSideWall(request.wall) && !carried) {
+    const ranges = sideWallRangesMm(shed, request.wall, request.type, request.width);
+    if (!ranges.some(([from, to]) => u >= from && u <= to)) {
+      if (ranges.length === 0) {
+        return { ok: false, reason: sideWallNoBayReason(request.type, request.width, request.wall) };
+      }
+      // The nearest legal start in each bay, closest first.
+      const starts = ranges
+        .map(([from, to]) => Math.round(Math.min(Math.max(u, from), to)))
+        .sort((p, q) => Math.abs(p - u) - Math.abs(q - u));
+      return {
+        ok: false,
+        proposals: starts.slice(0, 2).map((start) => ({
+          label: `GO WITH ${start} mm from the left corner`,
+          opening: atOffset(request, start),
+        })),
+      };
+    }
+  }
 
   // R1 — 100 mm clear at both ends.
   if (u < WALL_MARGIN || u + request.width > run - WALL_MARGIN) {

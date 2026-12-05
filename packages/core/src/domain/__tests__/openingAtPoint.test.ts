@@ -16,10 +16,12 @@ describe('openingAtPoint', () => {
   });
 
   it('picks the right wall and maps the pointer along the length', () => {
-    const { wall, outcome } = openingAtPoint(TEST_SHED, roller, { x: 12000, y: 12000 });
+    // TEST_SHED has 4 bays of 6000. y = 15000 is the middle of bay 3, so a 3000 roller door centred
+    // there (offset 13500) stays 300 mm clear of both portal columns (R13).
+    const { wall, outcome } = openingAtPoint(TEST_SHED, roller, { x: 12000, y: 15000 });
     expect(wall).toBe('right');
     expect(outcome.ok).toBe(true);
-    if (outcome.ok) expect(outcome.opening.offset).toBe(10500);
+    if (outcome.ok) expect(outcome.opening.offset).toBe(13500);
   });
 
   it('offers a legal position when the pointer is in a corner', () => {

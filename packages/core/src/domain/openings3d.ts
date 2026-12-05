@@ -43,8 +43,13 @@ import { WALL_DEPTH } from './structure3d';
 /** A point or an extent in wall-local millimetres. */
 export type Vec3 = [number, number, number];
 
-/** How a part is shaded; a renderer maps each finish to one material recipe. */
-export type PartFinish = 'sheet' | 'door' | 'trim' | 'metal' | 'glass' | 'concrete';
+/**
+ * How a part is shaded; a renderer maps each finish to one material recipe.
+ *
+ * `galvanised` is the structural steel (frame, purlins, girts, bracing): a matt zinc that shows its own
+ * light colour, where `metal` is polished hardware that mostly mirrors the room (04/12, reference photos).
+ */
+export type PartFinish = 'sheet' | 'door' | 'trim' | 'metal' | 'galvanised' | 'glass' | 'concrete';
 
 /** One piece of hardware. */
 export interface OpeningPart {

@@ -283,6 +283,7 @@ Dòng `misc_option` không có tên trong book → **không tạo dòng**, phát
 | Rule | Hành vi |
 |---|---|
 | R1 | Cửa cách mỗi đầu tường ≥ **100 mm**; vi phạm → đề xuất vị trí hợp lệ |
+| R13 | **Vách hông:** cửa phải nằm gọn trong một bước khung, cách mỗi cột chính **300 mm** (cửa cuốn) / **150 mm** (cửa khác), cộng **100 mm** ở đầu có vách hồi; có carry beam thì được vắt qua cột. Không bước nào đủ → từ chối, nói cần bước bao nhiêu. Rộng cột giả định 75 mm (`KNOWN-DEVIATIONS` dòng 80; desktop `WallDataService.cs:87-130`) |
 | R2 | Không chồng lấn cửa khác trên cùng tường → đề xuất trái/phải vật cản |
 | R4 | Đề xuất dạng `GO WITH <n> mm from the left corner` |
 | R7 | Carry beam bị từ chối khi khẩu độ > **15 000 mm** |
@@ -334,6 +335,22 @@ Vị trí cột đến từ sách giá nên `placeOpening` **không tự có**: 
 `infillPositionsMm`. `placeOpening` gọi trần thì R3 không áp dụng (không có book);
 `buildBomWithEvidence` — nơi có book — truyền vị trí thật và ghi issue
 `DOOR_DISPLACES_INFILL_COLUMN` (severity `assumption`) cho từng cửa vi phạm.
+
+**Guest áp R3 (04/12).** Trang `/quote` không có sách giá. Vì vậy nó so với đúng các cột mà Guest 3D vẽ
+(`endWallColumnPositions(shed, null)`, tức số cột dự phòng: một cột cho mỗi 4000 mm span), qua
+`guestEndColumns` trong `guest.ts`.
+- `nearestLegalGuestOffset` (dùng khi thêm, kéo, đổi cỡ, hoặc trợ lý đặt cửa): gặp R3 thì **tìm tiếp** khe
+  hợp lệ gần nhất giữa hai cột. Không có khe nào đủ rộng thì báo "wider than the gap between them".
+- `validateGuestDesign`: cửa đè cột báo "covers a post in the … wall".
+- R3 áp cho **mọi loại lỗ mở** trên tường đầu hồi, kể cả cửa sổ, giống vòng lặp BOM.
+- Cửa mặc định trong code đã đổi để nằm giữa hai cột:
+  - garage 6 m: 2400 ở offset 300;
+  - industrial 12 m: 3000 ở offset 4500;
+  - arena/hangar 15 m: 3000 ở offset 4150.
+
+  Loại nhà đã lưu trong database (admin đã sửa) **giữ cửa cũ** cho tới khi admin sửa lại.
+
+R5 không đổi ở Guest: với span ≤ 4000, Guest không có cột đầu hồi nào.
 
 ### R5 — dời cột infill quanh cửa cuốn (ĐÃ CÓ)
 
@@ -1422,6 +1439,8 @@ trong mặt phẳng mái vẫn trỏ đúng — có test cho chính công thức
 
 **Giằng chéo (04/12):** giằng đầu hồi là chữ X thật (hai thanh riêng, trước đây trùng nhau), đầu trên ở `rafterLines.underside(x) − 40`, hai đầu nằm trong mặt cột; giằng mái nằm sát mặt dưới xà gồ (`purlinUnderside(x) − 6`), trong kèo đầu hồi và không chìa ra mái hiên; giằng tường bên giữ nguyên. Chỉ hình 3D đổi, `golden.ts` diff rỗng. Report: `docs/reports/2026-12-04-bracing.md`.
 
+**Khung theo ảnh mẫu (04/12):** kèo hạ xuống để xà gồ **nằm trên** kèo (`rafterLines.top` = mặt dưới tôn − `PURLIN_SECTION` − `PURLIN_CLEAR` 15); hàng xà gồ đầu là xà gồ biên, tâm ở `FRAME_LINE + 50`, ngồi trọn trên đầu cột. Đà tường nằm **ngoài** mặt cột (tâm `WALL_DEPTH + FRAME_GAP/2` = 100), các hàng chia đều trong (0, đỉnh cột), không hàng nào sát nền. Giằng là thanh tròn mảnh 30×30 (`BRACE_ROD`, desktop `WINDBRACING_RADIUS = 20`), giằng mái nằm dưới xà gồ 15 mm. **Giằng tường nằm trong mặt phẳng cột**, không nằm trong khe đà tường: giằng hông ở tâm cột (`FRAME_LINE + FRAME_SECTION/2` = 225), lên tới mặt dưới kèo − 40. Giằng đầu hồi nằm trong khung đầu hồi, lệch vào trong 60 mm (`END_BRACE_OFFSET`) để tránh knee brace rộng 90 mm. Trước đây giằng nằm ở x/z = 100, trùng với đà tường, nên xuyên qua mọi hàng đà. Khoang giằng vẫn do `bracingPlan` chọn. Màu kẽm sáng: khung `#c4c9cd`, xà gồ/đà `#b3b9be`, giằng `#5f666b`. Các phần thép kết cấu dùng finish `galvanised` (kẽm mờ, `metalness 0.2`, `roughness 0.55` trong `PartMesh.tsx`), không dùng `metal`: `metal` phản chiếu căn phòng nên làm khung trông màu than. Máng xối và ống thoát vẫn là `metal`. **Guest** giờ có xà gồ và đà tường: `previewFrameRows` (`domain/frameRowsPreview.ts`, chỉ để vẽ, cùng luật `rowsFor`, khoảng cách cố định 1200/1500) — dealer vẫn dùng `frameLayout` của sách giá. Chỉ hình 3D đổi, `golden.ts` chỉ khác dòng PID. Report: `docs/reports/2026-12-04-frame-reference.md`.
+
 ### Cửa — mỗi loại một bộ phần cứng
 
 | Loại | Mảnh |
@@ -1448,6 +1467,7 @@ trong mặt phẳng mái vẫn trỏ đúng — có test cho chính công thức
 - **Purlin / girt**: chỉ vẽ **sau khi evaluate**, đọc `frameLayout` từ `EvaluationView`
   (`purlinRows`, `purlinSpanMm`, `girtRows`, `girtSpanMm`) — đó là số của sách giá, không đoán.
   Trước lần evaluate đầu tiên không có purlin nào, và đó là trạng thái trung thực.
+  Trang Guest không có evaluation nên dùng `previewFrameRows` (04/12) — số hàng chỉ để vẽ, không vào giá.
 
 ### Vật liệu và ánh sáng
 

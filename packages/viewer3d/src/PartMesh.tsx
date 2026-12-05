@@ -37,6 +37,7 @@ function PartMaterial({ part, sheetTexture }: { part: OpeningPart; sheetTexture?
   const glass = part.finish === 'glass';
   const metal = part.finish === 'metal';
   const sheet = part.finish === 'sheet';
+  const galvanised = part.finish === 'galvanised';
   return (
     <meshStandardMaterial
       color={part.color}
@@ -46,8 +47,10 @@ function PartMaterial({ part, sheetTexture }: { part: OpeningPart; sheetTexture?
       bumpScale={sheet && sheetTexture !== undefined ? 0.6 : 0}
       // A roof panel is a sheet of steel: keep the light metalness, and let the outline do the
       // separating rather than bending the paint's brightness.
-      metalness={metal ? 0.85 : glass ? 0.05 : sheet ? 0.5 : part.finish === 'concrete' ? 0.02 : 0.35}
-      roughness={metal ? 0.26 : glass ? 0.04 : sheet ? 0.42 : part.finish === 'concrete' ? 0.95 : 0.5}
+      // Structural steel is matt zinc: low metalness so its own light colour shows, as in the reference
+      // photos (04/12). At `metal`'s 0.85 the frame mirrored the grey room and read as charcoal.
+      metalness={metal ? 0.85 : galvanised ? 0.2 : glass ? 0.05 : sheet ? 0.5 : part.finish === 'concrete' ? 0.02 : 0.35}
+      roughness={metal ? 0.26 : galvanised ? 0.55 : glass ? 0.04 : sheet ? 0.42 : part.finish === 'concrete' ? 0.95 : 0.5}
       envMapIntensity={metal ? 1.4 : sheet ? 1.2 : 1}
       transparent={glass}
       opacity={part.opacity ?? 1}

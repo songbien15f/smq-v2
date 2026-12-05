@@ -38,11 +38,26 @@ export const guestOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('setBayWidth'), index: z.number().int().min(0).max(11), mm }).strict(),
   z.object({ op: z.literal('removeBay'), index: z.number().int().min(0).max(11) }).strict(),
   z
-    .object({ op: z.literal('addOpening'), kind: openingKind, wall, size, offset: mm.optional() })
+    .object({
+      op: z.literal('addOpening'),
+      kind: openingKind,
+      wall,
+      size,
+      offset: mm.optional(),
+      bay: z.number().int().min(0).max(19).optional(),
+      fromPost: mm.optional(),
+    })
     .strict(),
   z.object({ op: z.literal('removeOpening'), index: z.number().int().min(0).max(19) }).strict(),
   z
-    .object({ op: z.literal('moveOpening'), index: z.number().int().min(0).max(19), wall, offset: mm })
+    .object({
+      op: z.literal('moveOpening'),
+      index: z.number().int().min(0).max(19),
+      wall,
+      offset: mm.optional(),
+      bay: z.number().int().min(0).max(19).optional(),
+      fromPost: mm.optional(),
+    })
     .strict(),
   z
     .object({

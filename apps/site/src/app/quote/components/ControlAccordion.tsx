@@ -1,9 +1,12 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   addBay,
+  applyGuestOps,
   guestLengthMm,
+  guestOffsetInBay,
+  sideWallBayNeededMm,
   removeBay,
   setBayWidth,
   setRoof,
@@ -11,8 +14,8 @@ import {
   type GuestBuildingTypeSpec,
   type GuestCladding,
   type GuestDesignInput,
-  type GuestDesignIssue,
   type GuestKneeBrace,
+  type GuestOp,
   type GuestOpeningKind,
   type GuestRange,
   type GuestRoof,
@@ -25,7 +28,6 @@ import {
   OPENING_SHORT,
   WALLS,
   WALL_NAMES,
-  addOpening,
   countOf,
   metresLabel,
   positionOf,
@@ -42,6 +44,7 @@ import {
   type Position,
 } from '../designOps';
 import { updateDesign } from '../store';
+import { clearDesignAlert, showDesignAlert } from '../designAlert';
 import type { ToolsGroupId } from '../panels';
 import { IconLock, IconMinus, IconPlus, IconTrash } from './icons';
 import { SwatchGrid } from './SwatchGrid';
@@ -90,29 +93,27 @@ export function groupForIssuePath(path: string): ToolsGroupId {
 export function ControlAccordion({
   design,
   type,
-  issues,
   group,
 }: {
   design: GuestDesignInput;
   type: GuestBuildingTypeSpec;
-  issues: readonly GuestDesignIssue[];
   group: ToolsGroupId;
 }) {
-  const buildIssues = issues.filter((i) => i.path.startsWith('building.'));
-  const openingIssues = issues.filter((i) => i.path.startsWith('openings'));
-  const colourIssues = issues.filter((i) => i.path.startsWith('colours.'));
+  /*
+   * The design's problems are no longer listed in this card (05/12): the first one is the one-line
+   * alert at the foot of the workspace (`StageAlert`), and the design check chip beside it lists them
+   * all. The rail's dots still come from `validateGuestDesign` in `DesignPanel`.
+   */
   const locked = type.config.openings.rules.length === 0;
   const panels: Record<ToolsGroupId, React.ReactNode> = {
     'g-group-size': (
       <>
         <SizeControls design={design} type={type} />
-        <IssueList issues={buildIssues} />
       </>
     ),
     'g-group-colours': (
       <>
         <SwatchGrid colours={design.colours} allowed={type.config.colours.allowed} />
-        <IssueList issues={colourIssues} />
       </>
     ),
     'g-group-doors': locked ? (
@@ -121,12 +122,10 @@ export function ControlAccordion({
           <IconLock />
           {type.config.openings.lockedReason ?? 'This building type takes no doors or windows.'}
         </p>
-        <IssueList issues={openingIssues} />
       </>
     ) : (
       <>
         <OpeningControls design={design} type={type} />
-        <IssueList issues={openingIssues} />
       </>
     ),
   };
@@ -147,17 +146,6 @@ export function ControlAccordion({
         </div>
       ))}
     </div>
-  );
-}
-
-function IssueList({ issues }: { issues: readonly GuestDesignIssue[] }) {
-  if (issues.length === 0) return null;
-  return (
-    <ul className="g-issues" role="status">
-      {issues.map((issue) => (
-        <li key={`${issue.path}:${issue.message}`}>{issue.message}</li>
-      ))}
-    </ul>
   );
 }
 
@@ -534,22 +522,31 @@ const POSITIONS: { id: Position; label: string }[] = [
 ];
 
 function OpeningControls({ design, type }: { design: GuestDesignInput; type: GuestBuildingTypeSpec }) {
-  const [message, setMessage] = useState<string | null>(null);
+  // A refusal goes to the one-line alert at the foot of the workspace (05/12), not under the steppers.
   const apply = (fit: Fit) => {
     if (fit.ok) {
       updateDesign(() => fit.design);
-      setMessage(null);
+      // A change the guest did not ask for (a door shrunk to fit a side-wall bay) is said, not hidden.
+      if (fit.notice !== undefined) showDesignAlert(fit.notice, fit.design);
+      else clearDesignAlert();
     } else {
-      setMessage(fit.reason);
+      showDesignAlert(fit.reason, design);
     }
   };
   const { rules } = type.config.openings;
   // A running number per kind, so two roller doors read "Roller door 1" and "Roller door 2".
   const seen = new Map<GuestOpeningKind, number>();
+  // "+" is the guest choosing for themself (05/12): a small form for size, wall and spot, no AI.
+  const [adding, setAdding] = useState<GuestOpeningKind | null>(null);
 
   return (
     <>
-      <p className="g-hint">Add doors and windows here, then drag them along the walls on the plan.</p>
+      <p className="g-hint">
+        Tap + to pick a size, wall and spot. Change them below, or tell the AI Assistant what to move.
+      </p>
+      {adding === null ? null : (
+        <AddOpeningDialog design={design} type={type} kind={adding} onClose={() => setAdding(null)} />
+      )}
       <ul className="g-kinds">
         {rules.map((rule) => {
           const n = countOf(design, rule.type);
@@ -568,7 +565,7 @@ function OpeningControls({ design, type }: { design: GuestDesignInput; type: Gue
                   disabled={n === 0}
                   onClick={() => {
                     updateDesign((d) => removeLastOf(d, rule.type));
-                    setMessage(null);
+                    clearDesignAlert();
                   }}
                 >
                   <IconMinus />
@@ -580,8 +577,12 @@ function OpeningControls({ design, type }: { design: GuestDesignInput; type: Gue
                   type="button"
                   className="g-step-btn"
                   aria-label={`Add a ${OPENING_SHORT[rule.type].toLowerCase()}`}
+                  aria-haspopup="dialog"
                   disabled={n >= rule.max}
-                  onClick={() => apply(addOpening(design, type, rule.type))}
+                  onClick={() => {
+                    clearDesignAlert();
+                    setAdding(rule.type);
+                  }}
                 >
                   <IconPlus />
                 </button>
@@ -590,12 +591,6 @@ function OpeningControls({ design, type }: { design: GuestDesignInput; type: Gue
           );
         })}
       </ul>
-
-      {message === null ? null : (
-        <p className="g-field-error" role="alert">
-          {message}
-        </p>
-      )}
 
       {design.openings.length === 0 ? null : (
         <ol className="g-openings">
@@ -616,7 +611,7 @@ function OpeningControls({ design, type }: { design: GuestDesignInput; type: Gue
                     aria-label={`Remove ${name}`}
                     onClick={() => {
                       updateDesign((d) => removeOpening(d, i));
-                      setMessage(null);
+                      clearDesignAlert();
                     }}
                   >
                     <IconTrash />
@@ -685,6 +680,216 @@ function OpeningControls({ design, type }: { design: GuestDesignInput; type: Gue
         </ol>
       )}
     </>
+  );
+}
+
+/**
+ * The first size / wall / bay where a centred door of `kind` fits: the kind's own wall first, then the
+ * others; on a side wall the middle bays before the end ones. Falls back to the first choice of each.
+ */
+function firstFit(
+  design: GuestDesignInput,
+  type: GuestBuildingTypeSpec,
+  kind: GuestOpeningKind,
+): { sizeId: string; wall: WallSide; bay: number } {
+  const rule = ruleFor(type, kind);
+  const sizes = rule?.sizes ?? [];
+  const first = rule?.defaultWall ?? 'front';
+  const walls = [first, ...WALLS.filter((w) => w !== first)];
+  const n = design.building.bayWidths.length;
+  const middle = Math.floor((n - 1) / 2);
+  const bayOrder = Array.from({ length: n }, (_, i) => i).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+  for (const size of sizes) {
+    const sizeId = `${size.width}x${size.height}`;
+    for (const wall of walls) {
+      const side = wall === 'left' || wall === 'right';
+      for (const bay of side ? bayOrder : [middle]) {
+        const op: GuestOp = { op: 'addOpening', kind, wall, size: { ...size }, ...(side ? { bay } : {}) };
+        if (applyGuestOps(design, type, [op]).failures.length === 0) return { sizeId, wall, bay };
+      }
+    }
+  }
+  const s = sizes[0];
+  return { sizeId: s === undefined ? '' : `${s.width}x${s.height}`, wall: first, bay: middle };
+}
+
+/**
+ * The "+" form: size, wall, and — on a side wall — the bay and the distance from its left-hand post, or
+ * on an end wall the distance from the left corner. Every choice is run through the same `applyGuestOps`
+ * the assistant uses, so the form says at once whether the door fits and Add is only live when it does.
+ * Add goes through `updateDesign`, so Undo takes it back.
+ */
+function AddOpeningDialog({
+  design,
+  type,
+  kind,
+  onClose,
+}: {
+  design: GuestDesignInput;
+  type: GuestBuildingTypeSpec;
+  kind: GuestOpeningKind;
+  onClose: () => void;
+}) {
+  const uid = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const rule = ruleFor(type, kind);
+  const sizes = rule?.sizes ?? [];
+  const bays = design.building.bayWidths;
+  // Open on a spot that already fits, so the first thing the guest sees is a door they can add.
+  const [start] = useState(() => firstFit(design, type, kind));
+  const [sizeId, setSizeId] = useState(start.sizeId);
+  const [wall, setWall] = useState<WallSide>(start.wall);
+  const [bay, setBay] = useState(start.bay);
+  const [where, setWhere] = useState<'centre' | 'distance'>('centre');
+  const [metres, setMetres] = useState('0.3');
+
+  useEffect(() => {
+    const d = dialog.current;
+    if (d !== null && !d.open) d.showModal();
+  }, []);
+
+  const size = sizes.find((x) => `${x.width}x${x.height}` === sizeId) ?? sizes[0];
+  const side = wall === 'left' || wall === 'right';
+  const distance = Number(metres.replace(',', '.'));
+  const distanceOk = where === 'centre' || (metres.trim() !== '' && Number.isFinite(distance) && distance >= 0);
+  const mm = Math.round(distance * 1000);
+
+  const op: GuestOp | null =
+    size === undefined || !distanceOk
+      ? null
+      : {
+          op: 'addOpening',
+          kind,
+          wall,
+          size: { width: size.width, height: size.height },
+          ...(side ? { bay, ...(where === 'distance' ? { fromPost: mm } : {}) } : where === 'distance' ? { offset: mm } : {}),
+        };
+  const result = op === null ? null : applyGuestOps(design, type, [op]);
+  const failure = op === null ? 'Type a distance in metres, such as 0.5.' : (result?.failures[0]?.reason ?? null);
+
+  // A side-wall door too wide for its bay: offer to widen that bay as part of the same Add.
+  const [atEnd, between] = side && size !== undefined ? sideWallBayNeededMm(kind, size.width) : [0, 0];
+  const needed = bay === 0 || bay === bays.length - 1 ? atEnd : between;
+  const widen =
+    failure !== null && op !== null && side && (bays[bay] ?? 0) < needed && needed <= type.config.limits.bayWidth.max
+      ? applyGuestOps(design, type, [{ op: 'setBayWidth', index: bay, mm: needed }, op])
+      : null;
+  const widenOk = widen !== null && widen.failures.length === 0;
+
+  // Where it will actually sit (the page slides it clear of posts and corners), said in the form's own terms.
+  const placed = result !== null && failure === null ? result.design.openings[result.design.openings.length - 1] : undefined;
+  let lands = '';
+  if (placed !== undefined) {
+    if (side) {
+      const post = guestOffsetInBay(bays, wall, bay, placed.size.width, 0);
+      lands = post.ok ? `Left edge ${metresLabel(placed.offset - post.offset)} from the left post of bay ${bay + 1}.` : '';
+    } else {
+      lands = `Left edge ${metresLabel(placed.offset)} from the ${WALL_NAMES[wall].toLowerCase()} wall's left corner.`;
+    }
+  }
+
+  const add = (next: GuestDesignInput) => {
+    updateDesign(() => next);
+    clearDesignAlert();
+    dialog.current?.close();
+  };
+  const name = OPENING_SHORT[kind].toLowerCase();
+
+  return (
+    <dialog ref={dialog} className="g-dialog g-add-dialog" aria-labelledby={`${uid}-title`} onClose={onClose}>
+      <span className="g-sheet-handle" aria-hidden="true">
+        <span />
+      </span>
+      <h2 id={`${uid}-title`}>Add a {name}</h2>
+      <div className="g-add-body">
+        {sizes.length > 1 ? (
+          <ChipRadios
+            legend="Size"
+            name="g-add-size"
+            options={sizes.map((x) => ({ id: `${x.width}x${x.height}`, label: sizeLabel(x) }))}
+            value={sizeId}
+            onPick={setSizeId}
+          />
+        ) : size !== undefined ? (
+          <p className="g-add-fixed">Size {sizeLabel(size)}</p>
+        ) : null}
+
+        <ChipRadios
+          legend="Wall"
+          name="g-add-wall"
+          options={WALLS.map((w) => ({ id: w, label: WALL_NAMES[w] }))}
+          value={wall}
+          onPick={(w) => setWall(w as WallSide)}
+        />
+
+        {side ? (
+          <ChipRadios
+            legend="Bay (from the front)"
+            name="g-add-bay"
+            options={bays.map((w, i) => ({ id: String(i), label: `${i + 1} · ${metresLabel(w)}` }))}
+            value={String(bay)}
+            onPick={(id) => setBay(Number(id))}
+          />
+        ) : null}
+
+        <ChipRadios
+          legend={side ? 'Spot in the bay' : 'Spot on the wall'}
+          name="g-add-where"
+          options={[
+            { id: 'centre', label: 'Centre' },
+            { id: 'distance', label: side ? 'From left post' : 'From left corner' },
+          ]}
+          value={where}
+          onPick={(id) => setWhere(id as 'centre' | 'distance')}
+        />
+
+        {where === 'distance' ? (
+          <div className="g-field">
+            <label className="g-label" htmlFor={`${uid}-distance`}>
+              {side ? 'Distance from the left post (m)' : 'Distance from the left corner (m)'}
+            </label>
+            <input
+              id={`${uid}-distance`}
+              className="g-input g-add-distance"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step={0.1}
+              value={metres}
+              onChange={(e) => setMetres(e.target.value)}
+              aria-describedby={`${uid}-status`}
+              aria-invalid={distanceOk ? undefined : true}
+            />
+            <p className="g-add-note">Seen from outside, facing the {WALL_NAMES[wall].toLowerCase()} wall.</p>
+          </div>
+        ) : null}
+
+        <p id={`${uid}-status`} className={failure === null ? 'g-add-status' : 'g-add-status g-add-status-bad'} role="status">
+          {failure === null ? lands : failure}
+        </p>
+        {widenOk ? (
+          // Right under the reason, so a phone sees the way out without scrolling to the buttons.
+          <button type="button" className="g-btn g-btn-outline g-add-widen" onClick={() => add(widen.design)}>
+            Widen bay {bay + 1} to {metresLabel(needed)} and add
+          </button>
+        ) : null}
+      </div>
+      <form method="dialog" className="g-dialog-actions">
+        <button type="submit" className="g-btn g-btn-outline">
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="g-btn g-btn-primary"
+          disabled={failure !== null || result === null}
+          onClick={() => {
+            if (result !== null) add(result.design);
+          }}
+        >
+          Add {name}
+        </button>
+      </form>
+    </dialog>
   );
 }
 

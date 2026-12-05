@@ -34,7 +34,7 @@ export interface StageMenuItem {
 }
 
 export interface StageMenuProps {
-  /** Button text. Fixed: the choice is shown inside the menu, not on the button. */
+  /** The button's name (aria-label and tooltip). Fixed: the choice is shown inside the menu. */
   label: string;
   /** The button's icon. */
   icon: React.ReactNode;
@@ -167,9 +167,8 @@ export function StageMenu({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         /*
-         * The visible word is hidden at phone width (the toolbar cannot hold four of them plus two
-         * tabs), and `display: none` takes it out of the accessible name — so the name is given here
-         * explicitly, and `title` keeps it readable on hover.
+         * The button is an icon and a chevron, with no visible word (05/12, a compact toolbar), so the
+         * name is given here explicitly and `title` shows it on hover.
          */
         aria-label={label}
         title={label}
@@ -177,7 +176,6 @@ export function StageMenu({
         onKeyDown={onButtonKey}
       >
         {icon}
-        <span className="g-stage-btn-label">{label}</span>
         <IconChevronDown className="g-stage-menu-chevron" />
       </button>
 

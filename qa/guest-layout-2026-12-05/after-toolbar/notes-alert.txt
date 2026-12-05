@@ -1,0 +1,7 @@
+size radios: 3.0 × 2.1 m|false, 2.4 × 2.1 m|true, 3.6 × 2.4 m|false
+alert: The front wall has posts every 4 m or so, and this door is wider than the gap between them. Choose a narrower door or put it on a side wall.
+left-card field errors: 0
+alert box: {"x":614.96875,"y":813.703125,"width":612.03125,"height":45.09375}
+alert box, card closed: {"x":276.96875,"y":826.796875,"width":909.40625,"height":32}
+after valid change: 1
+phone alert: 1

@@ -2,10 +2,11 @@
 
 /**
  * The "AI Assistant" dock, fixed at the bottom-right of the workspace while the assistant is closed:
- * the suggestion chips stacked above the "AI Assistant" button, right-aligned.
+ * the "AI Assistant" button alone. The suggestion chips that stood above it were removed on 05/12 to
+ * give the 2D/3D view the room; they now appear only inside the open panel, above the composer.
  *
  * The button opens the assistant, which then fills the workspace's full height; the dock is hidden
- * while it is open and the same chips appear inside the panel, above the composer. It carries the
+ * while it is open. It carries the
  * **unread** count — replies that arrived while the panel was closed — because a change the assistant
  * made without the guest watching is worth saying out loud. Above nine it reads "9+", so the badge
  * cannot grow the button.
@@ -161,7 +162,6 @@ export function AssistantFab({ design, type }: { design: GuestDesignInput; type:
 
   return (
     <div className="g-ai-dock">
-      <AssistantSuggestions design={design} type={type} className="g-ai-dock-chips" />
       <button
         type="button"
         id="g-assistant-fab"

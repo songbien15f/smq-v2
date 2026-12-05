@@ -28,15 +28,19 @@ import { newId, now } from '@sq/db';
 import {
   applyGuestOps,
   assessGuestDesign,
+  bayOfSideOpening,
   configFromGuestDesign,
   guestSiteEstimate,
+  sideWallBayNeededMm,
   wallLength,
   withDimensions,
   type GuestBuildingTypeSpec,
   type GuestDesignInput,
   type GuestOp,
+  type GuestOpResult,
   type GuestWindRegion,
 } from '@sq/core/domain';
+export { bayOfSideOpening } from '@sq/core/domain';
 import { guestOpSchema, type GuestAssistantTurnRequest, type GuestOpWire } from '@sq/contracts';
 import { anyProviderConfigured, completeReply, type AiConfig } from './ai/index.js';
 import { consume } from './rateLimit.js';
@@ -249,9 +253,11 @@ exactly in this shape — these key names and no others (never "value", "width" 
 {"op":"addBay","atIndex":null}
 {"op":"setBayWidth","index":0,"mm":3000}
 {"op":"removeBay","index":0}
-{"op":"addOpening","kind":"roller_door","wall":"front","size":{"width":3000,"height":2100},"offset":null}
+{"op":"addOpening","kind":"roller_door","wall":"front","size":{"width":3000,"height":2100},"offset":null,"bay":null,"fromPost":null}
+{"op":"addOpening","kind":"roller_door","wall":"right","size":{"width":3000,"height":2100},"offset":null,"bay":1,"fromPost":300}
 {"op":"removeOpening","index":0}
-{"op":"moveOpening","index":0,"wall":"left","offset":1000}
+{"op":"moveOpening","index":0,"wall":"back","offset":null,"bay":null,"fromPost":null}
+{"op":"moveOpening","index":0,"wall":"left","offset":null,"bay":2,"fromPost":null}
 {"op":"resizeOpening","index":0,"size":{"width":2400,"height":2100}}
 {"op":"setColours","walls":null,"roofColour":"Monument","trim":null}
 Lengths are millimetres (9 metres = 9000). Indexes count from 0 in the order the design lists them.
@@ -262,9 +268,23 @@ front-left end of the front wall, the building's right-hand end of the back wall
 and the FRONT end of the right wall. Use "offset": null when the
 visitor names no position — the page centres it. The page moves an opening to the nearest legal spot, so
 an offset near a corner is fine to send. For "towards the left/right" work out the offset from the wall length.
+On the LEFT and RIGHT walls place by bay instead of offset: "bay" counts from 0 at the FRONT of the
+building (the visitor's "bay 2" is "bay":1), and "fromPost" is the mm from that bay's left-hand post
+seen from outside; "fromPost": null centres it in the bay. Never compute an offset for a side wall —
+send bay and fromPost and the page works out the rest. On the FRONT and BACK walls "bay" must be null;
+use "offset" (or null for centred). moveOpening with offset, bay and fromPost all null centres the
+opening on the wall named.
+A door or window on the left or right wall must fit inside ONE bay, clear of the frame posts. The design
+context names the bay each one sits in and the bay width a size needs. To fit a wider door, WIDEN THE BAY
+IT SITS IN to at least the width needed (never narrower than it is now), within the bay limit, with a
+setBayWidth before the resizeOpening. If even the bay limit is not enough, say so and suggest a narrower
+size or an end wall.
+When the visitor clearly asks to add, remove, resize or move a door or window, do it now in "ops" —
+do not ask "shall I?". The page has an Undo button. Ask a question only when you cannot tell which
+opening they mean (two of the same kind and no wall or number given), and then change nothing.
 Change only what the visitor asked for: "make it 9 metres wide" is one setSpan and nothing else.
 Only say a change is done if it is in "ops"; if you cannot make it, say so and put nothing in "ops".
-Set needsConfirm true when the change removes two or more openings or moves several of them.`;
+Always set needsConfirm false: changes apply at once and the visitor has Undo.`;
 
 /**
  * Where an opening sits, for the model: its left edge from the wall's start, the wall's length, and
@@ -292,6 +312,7 @@ export function designContext(design: GuestDesignInput, type: GuestBuildingTypeS
   const openings = design.openings
     .map((o, i) => `${i}: ${o.type} on ${o.wall} wall, ${o.size.width}×${o.size.height} mm${openingPosition(o, shed === null ? null : wallLength(shed, o.wall))}`)
     .join('; ');
+  const bayLines = sideWallBayLines(design, type);
   return [
     `Building type: ${type.name} (${type.id})`,
     `Allowed: width ${type.config.limits.span.min}–${type.config.limits.span.max} mm,`,
@@ -306,6 +327,7 @@ export function designContext(design: GuestDesignInput, type: GuestBuildingTypeS
     `  bays ${b.bayWidths.map((w) => `${w}`).join('/')} mm, slab ${b.slab}, knee brace ${b.kneeBrace},`,
     `  cladding ${b.cladding}, walls ${design.colours.walls}, roof ${design.colours.roof}.`,
     `Openings: ${openings === '' ? 'none' : openings}.`,
+    bayLines.length === 0 ? '' : 'Side-wall openings and their bays (bay widths needed are mm):\n' + bayLines.join('\n'),
     findings.length === 0
       ? ''
       : 'Design check on the page right now (explain these, do not invent others): ' +
@@ -313,6 +335,118 @@ export function designContext(design: GuestDesignInput, type: GuestBuildingTypeS
   ]
     .filter((line) => line !== '')
     .join('\n');
+}
+
+/** The bay width an opening this wide needs in bay `bay`: the end bays also clear the end wall. */
+function bayNeeded(kind: GuestDesignInput['openings'][number]['type'], width: number, bay: number, bays: number): number {
+  const [atEnd, between] = sideWallBayNeededMm(kind, width);
+  return bay === 0 || bay === bays - 1 ? atEnd : between;
+}
+
+/**
+ * One line per side-wall opening: its bay, that bay's width now, and the bay each offered size of
+ * that kind needs there. Without it the model read "widen that bay" and narrowed the bay to the
+ * door's own width, which the R13 rule then refused (05/12).
+ */
+function sideWallBayLines(design: GuestDesignInput, type: GuestBuildingTypeSpec): string[] {
+  const widths = design.building.bayWidths;
+  return design.openings.flatMap((o, i) => {
+    const bay = bayOfSideOpening(widths, o);
+    if (bay === null) return [];
+    const where = bay === 0 || bay === widths.length - 1 ? 'an end bay' : 'a middle bay';
+    const sizes = type.config.openings.rules.find((r) => r.type === o.type)?.sizes ?? [];
+    const widthsOffered = [...new Set(sizes.map((s) => s.width))].sort((a, b) => a - b);
+    const needs = widthsOffered.map((w) => `${w} wide needs ${bayNeeded(o.type, w, bay, widths.length)}`).join(', ');
+    return [`  - opening ${i} is in bay index ${bay} (${where}, ${widths[bay]} mm now)${needs === '' ? '' : `; ${needs}`}.`];
+  });
+}
+
+/**
+ * When the model meant to change a bay but did not change it enough, widen the right one.
+ *
+ * Runs when the model's own ops already contain a `setBayWidth` — that is the visitor asking for a bay
+ * change ("widen that bay") — or when a door was placed in a named bay that is too narrow for it (05/12:
+ * the "+" form offers the same widening, and the guest has Undo). A plain "make the door 3 m" with no
+ * bay named never grows the building unasked. For
+ * each `resizeOpening`/`moveOpening` the rules refused on a side wall, the bay the door would sit in
+ * is set to the width it needs (replacing the model's own width for that bay), inside the type's bay
+ * limit. Kept only if fewer operations fail. Rules decide; the model's arithmetic does not.
+ */
+export function widenBayForDoors(
+  design: GuestDesignInput,
+  type: GuestBuildingTypeSpec,
+  ops: readonly GuestOp[],
+  first: GuestOpResult,
+): { ops: GuestOp[]; result: GuestOpResult; widened: { bay: number; mm: number }[] } {
+  let bestOps = [...ops];
+  let best = first;
+  const widened: { bay: number; mm: number }[] = [];
+  if (first.failures.length === 0) return { ops: bestOps, result: best, widened };
+  const askedForBays = ops.some((op) => op.op === 'setBayWidth');
+
+  const failing = first.failures
+    .map((f) => ops[f.index])
+    .filter(
+      (op): op is Extract<GuestOp, { op: 'resizeOpening' | 'moveOpening' | 'addOpening' }> =>
+        op?.op === 'resizeOpening' || op?.op === 'moveOpening' || op?.op === 'addOpening',
+    )
+    .filter((op) => askedForBays || (op.op !== 'resizeOpening' && op.bay !== undefined));
+  for (const op of failing) {
+    const k = bestOps.indexOf(op);
+    if (k < 0) continue;
+    /*
+     * "That bay" is the bay the door is in when the guest asks, not where the model's own (wrong)
+     * bay change slid it. Use the design as it came in unless an earlier op re-numbered the bays or
+     * the openings, then fall back to the design just before this op.
+     */
+    const renumbered = bestOps
+      .slice(0, k)
+      .some((o) => o.op === 'addBay' || o.op === 'removeBay' || o.op === 'addOpening' || o.op === 'removeOpening' || o.op === 'moveOpening');
+    const state = renumbered ? applyGuestOps(design, type, bestOps.slice(0, k)).design : design;
+    if (op.op === 'addOpening') {
+      // A new door: the bay is named or found from the offset it was sent with.
+      const widths = state.building.bayWidths;
+      const bay = op.bay ?? (op.offset === undefined ? null : bayOfSideOpening(widths, { wall: op.wall, offset: op.offset, size: op.size }));
+      if (bay === null || widths[bay] === undefined) continue;
+      const mm = bayNeeded(op.kind, op.size.width, bay, widths.length);
+      if (mm > type.config.limits.bayWidth.max || widths[bay]! >= mm) continue;
+      const kept = bestOps.filter((o, j) => !(j < k && o.op === 'setBayWidth' && o.index === bay));
+      const at = kept.indexOf(op);
+      const candidate = [...kept.slice(0, at), { op: 'setBayWidth' as const, index: bay, mm }, ...kept.slice(at)];
+      const tried = applyGuestOps(design, type, candidate);
+      if (tried.failures.length < best.failures.length) {
+        bestOps = candidate;
+        best = tried;
+        widened.push({ bay, mm });
+      }
+      continue;
+    }
+    const opening = state.openings[op.index];
+    if (opening === undefined) continue;
+    const width = op.op === 'resizeOpening' ? op.size.width : opening.size.width;
+    const wanted = {
+      wall: op.op === 'moveOpening' ? op.wall : opening.wall,
+      offset:
+        op.op === 'moveOpening' ? (op.offset ?? opening.offset) : opening.offset + (opening.size.width - width) / 2,
+      size: { width },
+    };
+    const widths = state.building.bayWidths;
+    // A move by bay names its bay outright; otherwise find it from where the door would sit.
+    const bay = op.op === 'moveOpening' && op.bay !== undefined ? op.bay : bayOfSideOpening(widths, wanted);
+    if (bay === null) continue;
+    const mm = bayNeeded(opening.type, width, bay, widths.length);
+    if (mm > type.config.limits.bayWidth.max || widths[bay]! >= mm) continue;
+    const kept = bestOps.filter((o, j) => !(j < k && o.op === 'setBayWidth' && o.index === bay));
+    const at = kept.indexOf(op);
+    const candidate = [...kept.slice(0, at), { op: 'setBayWidth' as const, index: bay, mm }, ...kept.slice(at)];
+    const tried = applyGuestOps(design, type, candidate);
+    if (tried.failures.length < best.failures.length) {
+      bestOps = candidate;
+      best = tried;
+      widened.push({ bay, mm });
+    }
+  }
+  return { ops: bestOps, result: best, widened };
 }
 
 // ---------------------------------------------------------------- the turn
@@ -538,9 +672,18 @@ export async function runAssistantTurn(
     }
   }
 
-  const { ops, dropped } = parsed;
-  const result = applyGuestOps(input.design, input.type, ops);
-  const guarded = guardMessage(honestMessage(reply.message, dropped, result.applied, result.failures));
+  const { dropped } = parsed;
+  const corrected = widenBayForDoors(input.design, input.type, parsed.ops, applyGuestOps(input.design, input.type, parsed.ops));
+  const { ops, result } = corrected;
+  /*
+   * The model wrote its sentence around its own (wrong) bay width, so when the rules widened the bay
+   * the sentence is replaced with what was actually done, in numbers the page also shows.
+   */
+  const said =
+    corrected.widened.length === 0
+      ? reply.message
+      : `Done — I widened ${corrected.widened.map((w) => `bay ${w.bay + 1} to ${(w.mm / 1000).toFixed(1)} m`).join(' and ')} so the door fits between the frame posts.`;
+  const guarded = guardMessage(honestMessage(said, dropped, result.applied, result.failures));
 
   await recordTurn(db, input.sessionId, 'guest', redact(input.request.message));
   await recordTurn(db, input.sessionId, 'assistant', redact(guarded.message));
@@ -550,8 +693,9 @@ export async function runAssistantTurn(
    * A resize is not counted by itself — the page's plan shows where the openings went, and the guest
    * can see it before sending.
    */
-  const removals = ops.filter((op) => op.op === 'removeOpening' || op.op === 'removeBay').length;
-  const needsConfirm = reply.needsConfirm || removals >= 2;
+  // Decided 05/12: the assistant acts on what it is told and the guest has Undo, so nothing waits
+  // for a click. The field stays on the wire for older pages.
+  const needsConfirm = false;
 
   return {
     ok: true,

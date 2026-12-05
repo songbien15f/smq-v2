@@ -8,6 +8,7 @@ export * from "./delivery";
 export * from "./downpipe";
 export * from "./elevation";
 export * from "./fallbackParser";
+export * from "./frameRowsPreview";
 export * from "./guest";
 export * from "./guestAssessment";
 export * from "./guestOps";

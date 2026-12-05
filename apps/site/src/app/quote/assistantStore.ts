@@ -36,11 +36,38 @@ import type {
 } from '@sq/contracts';
 import type { GuestDesignInput } from '@sq/core/domain';
 import { guestApi } from './api';
-import { applyAssistantDesign, undoDesign } from './store';
+import { applyAssistantDesign, undoDesign, updateDesign } from './store';
+import { showDesignAlert } from './designAlert';
+import type { DesignFix } from './designFix';
+import { openAssistant } from './panels';
 
 export type AssistantTurn =
-  | { kind: 'message'; role: 'guest' | 'assistant'; text: string; failed?: string[] }
-  | { kind: 'change'; text: string; ops: GuestOpWire[]; failures: AssistantFailure[]; undone: boolean };
+  | {
+      kind: 'message';
+      role: 'guest' | 'assistant';
+      text: string;
+      failed?: string[];
+      /** The earlier message this one answers, as the guest saw it quoted (05/12). */
+      replyTo?: string;
+    }
+  | {
+      kind: 'change';
+      text: string;
+      ops: GuestOpWire[];
+      failures: AssistantFailure[];
+      undone: boolean;
+      /**
+       * Old → new lines for a change made on the page rather than by the server: a Design check
+       * "AI fix" (05/12). When present the card shows these instead of describing `ops`.
+       */
+      lines?: string[];
+    };
+
+/** The message the composer is replying to: its place in the thread and the words it quotes. */
+export interface AssistantReply {
+  index: number;
+  text: string;
+}
 
 export interface AssistantFailure {
   index: number;
@@ -70,6 +97,8 @@ export interface AssistantState {
    * hides the mic for the rest of the visit rather than offering a button that cannot work.
    */
   voiceUnavailable: boolean;
+  /** Set by a message's Reply button; the next send carries this message as its context. */
+  replyTo: AssistantReply | null;
 }
 
 const GREETING: AssistantTurn = {
@@ -86,6 +115,7 @@ const INITIAL: AssistantState = {
   unread: 0,
   visible: true,
   voiceUnavailable: false,
+  replyTo: null,
 };
 
 let state: AssistantState = INITIAL;
@@ -132,6 +162,46 @@ export function markAssistantSeen(): void {
   set({ unread: 0 });
 }
 
+/** The words a turn says, as the model should read them in the history. */
+function turnText(turn: AssistantTurn): string {
+  if (turn.kind === 'message') {
+    return turn.replyTo === undefined ? turn.text : withReply(turn.replyTo, turn.text);
+  }
+  const lines = turn.lines ?? [];
+  const body = lines.length === 0 ? turn.text : `${turn.text}
+Changed: ${lines.join('; ')}`;
+  return turn.undone ? `${body}
+(The guest undid this change.)` : body;
+}
+
+/** Longest quote a reply carries, so the quoted text and the guest's words fit the 1000-character limit. */
+const QUOTE_MAX = 400;
+
+/**
+ * The message the server receives for a reply: the quoted message first, then the guest's words. The
+ * contract has no reply field, and none is needed — the model reads the quote the way a person reads a
+ * quoted email, and the history already holds the full thread.
+ */
+function withReply(quoted: string, text: string): string {
+  const quote = quoted.length > QUOTE_MAX ? `${quoted.slice(0, QUOTE_MAX - 1)}…` : quoted;
+  return `(Replying to: "${quote}")
+${text}`;
+}
+
+/** Reply to the message at `index`: the composer shows it, and the next send carries it. */
+export function setAssistantReply(index: number): void {
+  const turn = state.turns[index];
+  if (turn === undefined) return;
+  const lines = turn.kind === 'change' ? (turn.lines ?? []) : [];
+  const text = lines.length === 0 ? turn.text : `${turn.text} (${lines.join('; ')})`;
+  set({ replyTo: { index, text } });
+}
+
+export function clearAssistantReply(): void {
+  if (state.replyTo === null) return;
+  set({ replyTo: null });
+}
+
 /**
  * Send one sentence. The design and type are passed in rather than read from a store, because the
  * caller is the one that knows which building is on screen (the panel and the stage chips both send).
@@ -144,17 +214,23 @@ export async function sendToAssistant(
   const text = message.trim();
   if (text === '' || state.busy) return;
 
-  const history: GuestAssistantMessage[] = state.turns
-    .filter((t): t is Extract<AssistantTurn, { kind: 'message' }> => t.kind === 'message')
-    .slice(-8)
-    .map((t) => ({ role: t.role, text: t.text }));
+  /*
+   * Change cards go into the history too, as the assistant's words: a guest replying to "the door is
+   * now 2.4 m" means that change, and the model cannot know about it otherwise.
+   */
+  const history: GuestAssistantMessage[] = state.turns.slice(-8).map((t) => ({
+    role: t.kind === 'message' ? t.role : 'assistant',
+    text: turnText(t).slice(0, 4000),
+  }));
 
-  set({ busy: true });
-  addTurn({ kind: 'message', role: 'guest', text });
+  const reply = state.replyTo;
+  const wire = reply === null ? text : withReply(reply.text, text).slice(0, 1000);
+  set({ busy: true, replyTo: null });
+  addTurn({ kind: 'message', role: 'guest', text, ...(reply === null ? {} : { replyTo: reply.text }) });
 
   const result = await guestApi<GuestAssistantTurnResponse>('public/guest/assistant/turn', {
     method: 'POST',
-    body: { message: text, design, typeId, history },
+    body: { message: wire, design, typeId, history },
   });
 
   set({ busy: false });
@@ -168,8 +244,8 @@ export async function sendToAssistant(
     return;
   }
 
-  const reply = result.data;
-  if (reply.needsConfirm && reply.ops.length > 0) {
+  const answer = result.data;
+  if (answer.needsConfirm && answer.ops.length > 0) {
     /*
      * Ask first, apply nothing yet. This is the one case where a reply while the panel is closed does
      * **not** touch the design: the pending card waits, and only `applyPendingChange` — a person's
@@ -177,25 +253,25 @@ export async function sendToAssistant(
      */
     set({
       pending: {
-        design: reply.design as GuestDesignInput,
-        ops: reply.ops,
-        text: reply.message,
-        failures: reply.failures,
+        design: answer.design as GuestDesignInput,
+        ops: answer.ops,
+        text: answer.message,
+        failures: answer.failures,
       },
       ...(state.visible ? {} : { unread: state.unread + 1 }),
     });
     return;
   }
 
-  if (reply.ops.length > 0) {
-    applyAssistantDesign(reply.design as GuestDesignInput);
-    addTurn({ kind: 'change', text: reply.message, ops: reply.ops, failures: reply.failures, undone: false });
+  if (answer.ops.length > 0) {
+    applyAssistantDesign(answer.design as GuestDesignInput);
+    addTurn({ kind: 'change', text: answer.message, ops: answer.ops, failures: answer.failures, undone: false });
   } else {
     addTurn({
       kind: 'message',
       role: 'assistant',
-      text: reply.message,
-      ...(reply.failures.length > 0 ? { failed: reply.failures.map((f) => f.reason) } : {}),
+      text: answer.message,
+      ...(answer.failures.length > 0 ? { failed: answer.failures.map((f) => f.reason) } : {}),
     });
   }
 }
@@ -218,6 +294,32 @@ export function applyPendingChange(): void {
 export function dismissPending(): void {
   if (state.pending === null) return;
   set({ pending: null });
+}
+
+/**
+ * Apply a Design check "AI fix" through the assistant (05/12): the problem goes into the thread as the
+ * guest's request, the change as a card with every old → new value and Undo, and the panel opens so
+ * the guest sees it and can carry on talking ("make it 3 m and widen the bay instead").
+ *
+ * Without the assistant (not offered on this visit, or the server has no key) the fix still applies,
+ * with the sentence in the footer notice as before — a fix button must not depend on the chat.
+ */
+export function applyDesignFix(fix: DesignFix, problem: string, assistantOffered: boolean): void {
+  if (!assistantOffered || state.unavailable) {
+    updateDesign(() => fix.design);
+    showDesignAlert(fix.done, fix.design);
+    return;
+  }
+  applyAssistantDesign(fix.design);
+  set({
+    turns: [
+      ...state.turns,
+      { kind: 'message', role: 'guest', text: `AI fix: ${problem}` },
+      { kind: 'change', text: fix.done, ops: [], failures: [], undone: false, lines: fix.changes },
+    ],
+    unread: 0,
+  });
+  openAssistant();
 }
 
 /** Undo the change at `index` and mark that card undone. One click per change set. */

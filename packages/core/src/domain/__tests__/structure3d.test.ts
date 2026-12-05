@@ -44,6 +44,8 @@ import {
   wallHasCladding,
 } from '../structure3d';
 import type { StructurePart } from '../structure3d';
+import { previewFrameRows } from '../frameRowsPreview';
+import { girtRows, purlinRows } from '../../lib/bom/optimise';
 
 /**
  * The shell: roof, trim, gutters, gable ends and frame.
@@ -848,7 +850,8 @@ describe('frame line — the 100 mm gap', () => {
     const girts = parts.filter((part) => part.kind === 'girt-side');
     for (const girt of girts) {
       const x = girt.position[0];
-      expect(Math.abs(Math.min(x, s.span - x) - (FRAME_LINE + 50))).toBeLessThanOrEqual(1);
+      // In the gap between the cladding and the column's outer face (04/12), not inside the column.
+      expect(Math.abs(Math.min(x, s.span - x) - (FRAME_LINE - FRAME_GAP / 2))).toBeLessThanOrEqual(1);
     }
     void roof;
   });
@@ -1005,8 +1008,10 @@ describe('end-wall columns (mullions)', () => {
     const below = front.find((part) => part.kind.endsWith('-below'))!;
     const above = front.find((part) => part.kind.endsWith('-above'))!;
     expect(bottomOf(below)).toBeCloseTo(0, 6);
-    expect((below.position[1] + (below.size?.[1] ?? 0) / 2)).toBeCloseTo(900, 6);
-    expect(bottomOf(above)).toBeCloseTo(1800, 6);
+    // It stops under the sill trimmer (sill 900 - one OPENING_SECTION of 150, 05/12).
+    expect((below.position[1] + (below.size?.[1] ?? 0) / 2)).toBeCloseTo(750, 6);
+    // The column stands on the window's head trimmer (head 1800 + one OPENING_SECTION).
+    expect(bottomOf(above)).toBeCloseTo(1950, 6);
   });
 
   it('draws none on a carport, which has no end wall to carry', () => {
@@ -1144,8 +1149,8 @@ describe('structureParts', () => {
 
       for (const part of roofStraps) {
         for (const [x, y, z] of ends(part)) {
-          expect(Math.abs(y - (purlin(x) - 6)), part.kind).toBeLessThan(0.5);
-          expect(y, part.kind).toBeLessThan(rafter.top(x));
+          expect(Math.abs(y - (purlin(x) - 15)), part.kind).toBeLessThan(0.5);
+          expect(y, part.kind).toBeLessThanOrEqual(rafter.top(x));
           expect(y, part.kind).toBeGreaterThan(rafter.underside(x));
           expect(x, part.kind).toBeGreaterThanOrEqual(FRAME_LINE - 0.5);
           expect(x, part.kind).toBeLessThanOrEqual(s.span - FRAME_LINE + 0.5);
@@ -1153,6 +1158,69 @@ describe('structureParts', () => {
           expect(z, part.kind).toBeLessThanOrEqual(s.length - FRAME_LINE - FRAME_SECTION + 0.5);
         }
       }
+    }
+  });
+
+  it('sits purlins on the rafters and girts outside the columns', () => {
+    const s = shed({ span: 9000, length: 6000, height: 3000, roofPitchDeg: 10, structureType: 'gable' });
+    const roof = roofGeometry(s);
+    const rafter = rafterLines(s, roof);
+    const parts = structureParts(s, { showRoof: true, frameRows: previewFrameRows(s) });
+    const tan = Math.tan((10 * Math.PI) / 180);
+    const sheetUnder = (x: number) => s.height + Math.min(x, s.span - x) * tan - 20 / Math.cos(Math.atan(tan));
+
+    // (a) On the rafter, under the sheet.
+    const purlins = parts.filter((p) => p.kind === 'purlin');
+    expect(purlins.length).toBe(7);
+    for (const p of purlins) {
+      const [x, y] = p.position;
+      const half = (p.size?.[1] ?? 0) / 2;
+      expect(Math.abs(y - half - rafter.top(x))).toBeLessThan(1);
+      expect(y + half).toBeLessThanOrEqual(sheetUnder(x) + 1);
+    }
+
+    // (b) Outside the columns, never on the slab.
+    const columns = parts.filter((p) => p.kind === 'column');
+    const girts = parts.filter((p) => p.kind === 'girt-side');
+    expect(girts.length).toBe(4);
+    for (const g of girts) {
+      expect(g.position[1]).toBeGreaterThanOrEqual(300);
+      for (const c of columns) {
+        const gap = Math.abs(g.position[0] - c.position[0]) - ((g.size?.[0] ?? 0) + (c.size?.[0] ?? 0)) / 2;
+        expect(gap).toBeGreaterThanOrEqual(-0.5);
+      }
+    }
+
+    // (d) Wall bracing runs in the frame's plane, so no rod passes through a girt (screenshot 04/12).
+    const sideRods = parts.filter((p) => p.kind.startsWith('brace-side-'));
+    const endRods = parts.filter((p) => p.kind.startsWith('brace-end-'));
+    const endGirts = parts.filter((p) => p.kind === 'girt-end');
+    expect(sideRods.length).toBeGreaterThan(0);
+    expect(endRods.length).toBeGreaterThan(0);
+    for (const rod of sideRods) {
+      for (const g of girts) {
+        const gap = Math.abs(rod.position[0] - g.position[0]) - ((g.size?.[0] ?? 0) + (rod.size?.[1] ?? 0)) / 2;
+        expect(gap, rod.kind).toBeGreaterThan(0);
+      }
+    }
+    for (const rod of endRods) {
+      for (const g of endGirts) {
+        const gap = Math.abs(rod.position[2] - g.position[2]) - ((g.size?.[2] ?? 0) + (rod.size?.[1] ?? 0)) / 2;
+        expect(gap, rod.kind).toBeGreaterThan(0);
+      }
+    }
+
+    // (c) The preview's rows match the bill's rule and the real book's three checked buildings.
+    for (const [span, height, pitch, purlin, girt] of [
+      [9000, 3000, 10, 4, 2],
+      [6000, 2400, 10, 3, 2],
+      [12000, 3600, 11, 5, 3],
+    ] as const) {
+      const rows = previewFrameRows({ span, height, roofPitchDeg: pitch, structureType: 'gable' });
+      expect([rows.purlinRows, rows.girtRows], `${span}x${height}`).toEqual([purlin, girt]);
+      const half = span / Math.cos((pitch * Math.PI) / 180) / 2;
+      expect(purlinRows(half, rows.purlinSpanMm, rows.purlinSpanMm)).toBe(purlin);
+      expect(girtRows(height, rows.girtSpanMm, rows.girtSpanMm)).toBe(girt);
     }
   });
 });

@@ -35,9 +35,10 @@
 
 import { COLORBOND } from './defaults';
 import { wallLength } from './placement';
-import { placeOpening } from './placementRules';
+import { infillOverrideRefusal, placeOpening } from './placementRules';
+import { endWallColumnPositions } from './structure3d';
 import { presetById, type PresetId } from './presets';
-import { withDimensions, type Opening, type ShedConfig, type StateCode, type StructureType, type WallSide } from './types';
+import { withDimensions, type DimensionedShed, type Opening, type ShedConfig, type StateCode, type StructureType, type WallSide } from './types';
 import type { GuestWindRegion } from './windRegion';
 
 /**
@@ -365,7 +366,8 @@ export const GUEST_DEFAULT_TYPES: readonly GuestBuildingTypeSpec[] = [
       },
       openings: {
         rules: ENCLOSED_RULES,
-        defaults: [{ type: 'roller_door', wall: 'front', offset: 1500, size: { width: 3000, height: 2100 } }],
+        // 6 m gable: one post on the centreline, so the door sits in the left gap (R3).
+        defaults: [{ type: 'roller_door', wall: 'front', offset: 300, size: { width: 2400, height: 2100 } }],
       },
       colours: { defaults: DEFAULT_COLOURS, allowed: ALL_COLOURS },
     },
@@ -392,7 +394,8 @@ export const GUEST_DEFAULT_TYPES: readonly GuestBuildingTypeSpec[] = [
       },
       openings: {
         rules: LARGE_ENCLOSED_RULES,
-        defaults: [{ type: 'roller_door', wall: 'front', offset: 3450, size: { width: 5100, height: 3600 } }],
+        // 12 m gable: posts at ~4 m and ~8 m; only a 3 m door fits the middle gap (R3).
+        defaults: [{ type: 'roller_door', wall: 'front', offset: 4500, size: { width: 3000, height: 2100 } }],
       },
       colours: { defaults: DEFAULT_COLOURS, allowed: ALL_COLOURS },
     },
@@ -419,7 +422,8 @@ export const GUEST_DEFAULT_TYPES: readonly GuestBuildingTypeSpec[] = [
       },
       openings: {
         rules: LARGE_ENCLOSED_RULES,
-        defaults: [{ type: 'roller_door', wall: 'front', offset: 4950, size: { width: 5100, height: 3600 } }],
+        // 15 m gable: posts at 3.8, 7.5 and 11.2 m; a 3 m door fits the gap left of centre (R3).
+        defaults: [{ type: 'roller_door', wall: 'front', offset: 4150, size: { width: 3000, height: 2100 } }],
       },
       colours: { defaults: DEFAULT_COLOURS, allowed: ALL_COLOURS },
     },
@@ -446,7 +450,8 @@ export const GUEST_DEFAULT_TYPES: readonly GuestBuildingTypeSpec[] = [
       },
       openings: {
         rules: LARGE_ENCLOSED_RULES,
-        defaults: [{ type: 'roller_door', wall: 'front', offset: 4950, size: { width: 5100, height: 3600 } }],
+        // 15 m gable: posts at 3.8, 7.5 and 11.2 m; a 3 m door fits the gap left of centre (R3).
+        defaults: [{ type: 'roller_door', wall: 'front', offset: 4150, size: { width: 3000, height: 2100 } }],
       },
       colours: { defaults: DEFAULT_COLOURS, allowed: ALL_COLOURS },
     },
@@ -944,6 +949,20 @@ function inRange(value: number, r: GuestRange): boolean {
   return value >= r.min && value <= r.max;
 }
 
+/**
+ * The gable-end infill columns R3 judges a Guest door against: the ones the Guest 3D draws.
+ * The page has no price book, so this is the fallback count (one column per 4 000 mm of span).
+ * Desktop rule R3 (`infillOverrideRefusal`): on a building wider than 4 000 mm a door may not
+ * displace one of these columns; the BOM raises `DOOR_DISPLACES_INFILL_COLUMN` for the same door.
+ */
+function guestEndColumns(shed: DimensionedShed): number[] {
+  return endWallColumnPositions(shed, null);
+}
+
+/** Why a door fits nowhere on a gable end: every gap between the columns is too narrow. */
+const GUEST_NO_GAP_REASON = (wall: WallSide): string =>
+  `The ${wall} wall has posts every 4 m or so, and this door is wider than the gap between them. Choose a narrower door or put it on a side wall.`;
+
 /** The step the nearest-legal-spot search moves in, mm — the plan's snap grid. */
 export const GUEST_SNAP_MM = 50;
 
@@ -971,12 +990,25 @@ export function nearestLegalGuestOffset(
 
   const run = wallLength(shed, spec.wall);
   const max = run - spec.size.width;
-  const at = (offset: number) => placeOpening(toOpening({ ...spec, offset: Math.round(offset) }, index), shed);
+  const columns = guestEndColumns(shed);
+  const at = (offset: number) =>
+    placeOpening(toOpening({ ...spec, offset: Math.round(offset) }, index), shed, { infillPositionsMm: columns });
 
-  const first = at(Math.min(Math.max(wanted, 0), Math.max(max, 0)));
+  const start = Math.min(Math.max(wanted, 0), Math.max(max, 0));
+  const first = at(start);
   if (first.ok) return { ok: true, offset: first.opening.offset ?? 0 };
-  if ('reason' in first) return { ok: false, reason: first.reason };
+  // R3 refuses this spot only: a spot between two columns may still be legal, so keep looking.
+  const onColumn =
+    'reason' in first && infillOverrideRefusal(shed, spec.wall, columns, start, spec.size.width) !== null;
+  if ('reason' in first && !onColumn) return { ok: false, reason: first.reason };
   if (max < 0) return { ok: false, reason: 'It is wider than this wall.' };
+  // A side-wall bay can leave room for exactly one start, off the 50 mm grid: try what the rule proposes.
+  if ('proposals' in first) {
+    for (const proposal of first.proposals) {
+      const tried = at(proposal.opening.offset ?? 0);
+      if (tried.ok) return { ok: true, offset: tried.opening.offset ?? 0 };
+    }
+  }
 
   for (let d = GUEST_SNAP_MM; d <= run; d += GUEST_SNAP_MM) {
     for (const u of [wanted - d, wanted + d]) {
@@ -985,6 +1017,7 @@ export function nearestLegalGuestOffset(
       if (tried.ok) return { ok: true, offset: tried.opening.offset ?? 0 };
     }
   }
+  if (onColumn && 'reason' in first) return { ok: false, reason: GUEST_NO_GAP_REASON(spec.wall) };
   return { ok: false, reason: `There is no room for it on the ${spec.wall} wall.` };
 }
 
@@ -1136,10 +1169,15 @@ export function validateGuestDesign(design: GuestDesignInput, type: GuestBuildin
     const shed = withDimensions(configFromGuestDesign(design, type));
     if (shed !== null) {
       shed.openings.forEach((opening, i) => {
-        const result = placeOpening(opening, shed);
+        const result = placeOpening(opening, shed, { infillPositionsMm: guestEndColumns(shed) });
         if (result.ok) return;
-        const message =
-          'reason' in result
+        const g = design.openings[i]!;
+        const onColumn =
+          'reason' in result &&
+          infillOverrideRefusal(shed, opening.wall, guestEndColumns(shed), opening.offset ?? 0, opening.width) !== null;
+        const message = onColumn
+          ? `The ${LABEL[g.type]} covers a post in the ${g.wall} wall. Move it between the posts, choose a narrower size, or put it on a side wall.`
+          : 'reason' in result
             ? result.reason
             : `The ${LABEL[design.openings[i]!.type]} no longer fits on the ${design.openings[i]!.wall} wall. Move it to another wall or remove it.`;
         push(`openings.${i}.offset`, message);

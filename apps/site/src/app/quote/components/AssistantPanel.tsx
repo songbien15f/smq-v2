@@ -6,13 +6,15 @@ import type { GuestBuildingTypeSpec, GuestDesignInput } from '@sq/core/domain';
 import { useGuest } from '../store';
 import {
   applyPendingChange,
+  clearAssistantReply,
   dismissPending,
   sendToAssistant,
+  setAssistantReply,
   undoChange,
   useAssistant,
   type AssistantTurn,
 } from '../assistantStore';
-import { IconChevronRight, IconList } from './icons';
+import { IconChevronRight, IconCross, IconList, IconReply } from './icons';
 import { VoiceComposer } from './VoiceComposer';
 import { PanelSuggestions, suggestionsFor } from './AssistantFab';
 
@@ -33,6 +35,13 @@ import { PanelSuggestions, suggestionsFor } from './AssistantFab';
  *
  * A change card lists what moved and has a single Undo, which restores the design from before the
  * whole change set — not from before the last operation in it.
+ *
+ * ## Reply to one message (05/12)
+ *
+ * Every message after the greeting has a Reply button. The composer then shows the quoted message,
+ * and the next send carries it ahead of the guest's words, so "make it bigger" in reply to "the door is
+ * now 2.4 m" reaches the model with the door it means. Design check "AI fix" changes arrive here as
+ * cards too (`applyDesignFix`), each with its old → new values and Undo.
  *
  * ## Where the state lives
  *
@@ -83,11 +92,11 @@ function describeOp(op: GuestOpWire): string {
     case 'removeBay':
       return `Removed bay ${op.index + 1}`;
     case 'addOpening':
-      return `Added ${op.kind.replace('_', ' ')} on the ${op.wall} wall`;
+      return `Added ${op.kind.replace('_', ' ')} on the ${op.wall} wall${op.bay == null ? '' : `, bay ${op.bay + 1}`}`;
     case 'removeOpening':
       return `Removed opening ${op.index + 1}`;
     case 'moveOpening':
-      return `Moved opening ${op.index + 1} to the ${op.wall} wall`;
+      return `Moved opening ${op.index + 1} to the ${op.wall} wall${op.bay == null ? '' : `, bay ${op.bay + 1}`}`;
     case 'resizeOpening':
       return `Opening ${op.index + 1} → ${(op.size.width / 1000).toFixed(2)} × ${(op.size.height / 1000).toFixed(2)} m`;
     case 'setColours':
@@ -171,6 +180,7 @@ function AssistantPanelBody({
   const busy = useAssistant((s) => s.busy);
   const unavailable = useAssistant((s) => s.unavailable);
   const pending = useAssistant((s) => s.pending);
+  const replyTo = useAssistant((s) => s.replyTo);
   const [text, setText] = useState('');
   /* Offered as chips when the visitor's spoken words were not about the shed. */
   const examples = useMemo(() => suggestionsFor(design, type).slice(0, 3), [design, type]);
@@ -246,6 +256,7 @@ function AssistantPanelBody({
             {turns.map((turn, i) =>
               turn.kind === 'message' ? (
                 <li key={i} className={`g-msg g-msg-${turn.role}`}>
+                  {turn.replyTo === undefined ? null : <blockquote className="g-msg-quote">{turn.replyTo}</blockquote>}
                   <p>{turn.text}</p>
                   {turn.failed === undefined ? null : (
                     <ul className="g-msg-failed">
@@ -254,6 +265,7 @@ function AssistantPanelBody({
                       ))}
                     </ul>
                   )}
+                  {i === 0 ? null : <ReplyButton index={i} />}
                 </li>
               ) : (
                 <ChangeCard key={i} turn={turn} index={i} />
@@ -292,6 +304,22 @@ function AssistantPanelBody({
               send();
             }}
           >
+            {replyTo === null ? null : (
+              <div className="g-reply-to" role="status">
+                <IconReply />
+                <span className="g-reply-to-text">
+                  <span className="g-reply-to-label">Replying to</span> {replyTo.text}
+                </span>
+                <button
+                  type="button"
+                  className="g-reply-to-cancel"
+                  aria-label="Cancel reply"
+                  onClick={clearAssistantReply}
+                >
+                  <IconCross />
+                </button>
+              </div>
+            )}
             {/*
               The field, the microphone and Send. The microphone opens the voice dialog (live words while
               speaking, the server's transcript when the take ends); nothing reaches this thread until
@@ -315,15 +343,33 @@ function AssistantPanelBody({
   );
 }
 
-/** One applied change set: what moved, Undo, "View on plan". */
+/** "Reply" under a message: the composer quotes it and the next send carries it as context. */
+function ReplyButton({ index }: { index: number }) {
+  return (
+    <button
+      type="button"
+      className="g-msg-reply"
+      onClick={() => {
+        setAssistantReply(index);
+        document.getElementById('g-assistant-input')?.focus();
+      }}
+    >
+      <IconReply />
+      Reply
+    </button>
+  );
+}
+
+/** One applied change set: what moved, Undo, "View on plan", Reply. */
 function ChangeCard({ turn, index }: { turn: Extract<AssistantTurn, { kind: 'change' }>; index: number }) {
+  const lines = turn.lines ?? turn.ops.map(describeOp);
   return (
     <li className="g-msg g-msg-assistant">
       <p>{turn.text}</p>
       <div className="g-change" data-undone={turn.undone || undefined}>
         <ul>
-          {turn.ops.map((op, k) => (
-            <li key={k}>{describeOp(op)}</li>
+          {lines.map((line, k) => (
+            <li key={k}>{line}</li>
           ))}
         </ul>
         {turn.failures.length === 0 ? null : (
@@ -356,6 +402,7 @@ function ChangeCard({ turn, index }: { turn: Extract<AssistantTurn, { kind: 'cha
           )}
         </div>
       </div>
+      <ReplyButton index={index} />
     </li>
   );
 }

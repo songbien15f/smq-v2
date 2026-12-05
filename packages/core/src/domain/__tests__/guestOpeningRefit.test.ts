@@ -14,8 +14,10 @@ import { applyGuestOps } from '../guestOps';
  * Openings stay legal after every change (plan `guest-opening-placement`, follow-ups Task A).
  *
  * The fixture is the Riding Arena the other guest tests use: 15 m span, 8 × 3750 bays (a 30 m long
- * wall), a 5100 × 3600 roller door on the front wall and 3000 × 2100 doors on the left and right
- * walls, both centred at 13500 of 30000.
+ * wall), a 3000 × 2100 roller door on the front wall between the gable posts (R3, 04/12 — it was
+ * 5100 × 3600 over the centre post) and 3000 × 2100 doors on the left and right walls at offset
+ * 19100 of 30000 — inside one bay (18750–22500), 350 mm clear of the portal column, because a side
+ * door may not cross a column (R13, 05/12; it used to sit at 13500, over the column at 15000).
  */
 const type = (id: string): GuestBuildingTypeSpec => {
   const found = GUEST_DEFAULT_TYPES.find((t) => t.id === id);
@@ -33,8 +35,8 @@ function arenaWithSideDoors(): GuestDesignInput {
     ...base,
     openings: [
       ...base.openings,
-      { type: 'roller_door', wall: 'left', offset: 13500, size: { width: 3000, height: 2100 }, motorised: false },
-      { type: 'roller_door', wall: 'right', offset: 13500, size: { width: 3000, height: 2100 }, motorised: false },
+      { type: 'roller_door', wall: 'left', offset: 19100, size: { width: 3000, height: 2100 }, motorised: false },
+      { type: 'roller_door', wall: 'right', offset: 19100, size: { width: 3000, height: 2100 }, motorised: false },
     ],
   };
 }
@@ -53,27 +55,28 @@ describe('applyGuestOps keeps openings legal when the building changes', () => {
       { op: 'removeBay', index: 0 },
     ]);
 
-    // 30 m of wall becomes 15 m; a 3000 mm door needs 100 mm at the far end, so 15000 − 3000 − 100.
+    // 30 m of wall becomes 15 m. The door slides into the end bay (11250–15000): 300 mm clear of the
+    // column at 11250 and 400 mm clear of the corner (300 + the 100 mm end wall), so at most
+    // 15000 − 400 − 3000 = 11600 (R13).
     expect(result.applied).toBe(4);
     expect(result.failures).toEqual([]);
     expect(result.design.building.bayWidths).toHaveLength(4);
-    expect(result.design.openings[1]?.offset).toBe(11900);
-    expect(result.design.openings[2]?.offset).toBe(11900);
+    expect(result.design.openings[1]?.offset).toBe(11600);
+    expect(result.design.openings[2]?.offset).toBe(11600);
     expect(openingProblems(result.design, arena)).toEqual([]);
   });
 
-  it('re-centres a door resized to a bigger chip on the same wall', () => {
+  it('refuses a side-wall door too wide for any bay, and says what bay it needs', () => {
+    // A 5100 roller door needs 5100 + 2 × 300 = 5700 mm between two columns (R13); the arena's bays
+    // are 3750, and a Guest bay is at most 4000. Refused, with the needed bay in the reason.
     const start = arenaWithSideDoors();
     const result = applyGuestOps(start, arena, [
       { op: 'resizeOpening', index: 1, size: { width: 5100, height: 3600 } },
     ]);
 
-    expect(result.applied).toBe(1);
-    expect(result.failures).toEqual([]);
-    // Wanted = 13500 + (3000 − 5100) / 2 = 12450, which is also the centre of 5100 on a 30000 wall.
-    expect(result.design.openings[1]?.offset).toBe(12450);
-    expect(result.design.openings[1]?.size).toEqual({ width: 5100, height: 3600 });
-    expect(openingProblems(result.design, arena)).toEqual([]);
+    expect(result.applied).toBe(0);
+    expect(result.failures[0]?.reason).toContain('needs a bay of');
+    expect(result.design.openings[1]?.size).toEqual({ width: 3000, height: 2100 });
   });
 
   it('accepts the size change and reports a door that fits nowhere, rather than leaving it silently illegal', () => {
@@ -112,8 +115,9 @@ describe('applyGuestOps places a new or moved opening on the nearest legal spot'
     ]);
 
     expect(result.applied).toBe(1);
-    // Back wall is the span, 15000 mm: (15000 − 1200) / 2 = 6900.
-    expect(result.design.openings.at(-1)?.offset).toBe(6900);
+    // Back wall is the span, 15000 mm: centred is (15000 − 1200) / 2 = 6900, but 6900–8100 covers
+    // the gable post at 7500 (R3), so it slides to the nearest gap: 6150–7350, 125 mm clear of the post.
+    expect(result.design.openings.at(-1)?.offset).toBe(6150);
     expect(openingProblems(result.design, arena)).toEqual([]);
   });
 
@@ -122,11 +126,13 @@ describe('applyGuestOps places a new or moved opening on the nearest legal spot'
 
     const toStart = applyGuestOps(start, arena, [{ op: 'moveOpening', index: 1, wall: 'left', offset: 0 }]);
     expect(toStart.applied).toBe(1);
-    expect(toStart.design.openings[1]?.offset).toBe(100);
+    // Left wall, first bay from the corner: 100 mm end wall + 300 mm column clearance (R13).
+    expect(toStart.design.openings[1]?.offset).toBe(400);
 
     const toFar = applyGuestOps(start, arena, [{ op: 'moveOpening', index: 1, wall: 'left', offset: 29900 }]);
     expect(toFar.applied).toBe(1);
-    expect(toFar.design.openings[1]?.offset).toBe(26900);
+    // Last bay (26250–30000): 30000 − 400 − 3000 = 26600.
+    expect(toFar.design.openings[1]?.offset).toBe(26600);
     expect(openingProblems(toFar.design, arena)).toEqual([]);
   });
 
@@ -161,6 +167,11 @@ describe('refitGuestOpenings', () => {
     // Same reference, not an equal copy: the caller uses identity to decide whether to re-render.
     expect(result.design).toBe(start);
     expect(result.stuck).toEqual([]);
+
+    // Every type's starting design is legal, R3 included: no default door covers a gable post.
+    for (const t of GUEST_DEFAULT_TYPES) {
+      expect(validateGuestDesign(guestDesignFromType(t), t).filter((x) => x.path.startsWith('openings'))).toEqual([]);
+    }
   });
 
   it('reports an opening that fits nowhere and leaves it where it was', () => {
@@ -170,11 +181,11 @@ describe('refitGuestOpenings', () => {
     };
     const result = refitGuestOpenings(narrow, arena);
 
-    // Index 0 is the 5100 mm front door on an 1800 mm wall.
+    // Index 0 is the 3000 mm front door on an 1800 mm wall.
     expect(result.stuck).toEqual([0]);
     expect(result.design.openings[0]?.offset).toBe(narrow.openings[0]?.offset);
     // The side doors are unaffected and stay centred.
-    expect(result.design.openings[1]?.offset).toBe(13500);
+    expect(result.design.openings[1]?.offset).toBe(19100);
   });
 
   it('reports the side doors when their wall has no length, and leaves them where they were', () => {
@@ -189,20 +200,20 @@ describe('refitGuestOpenings', () => {
 
     expect(result.stuck).toEqual([1, 2]);
     expect(result.design.openings[0]?.offset).toBe(base.openings[0]?.offset);
-    expect(result.design.openings[1]?.offset).toBe(13500);
+    expect(result.design.openings[1]?.offset).toBe(19100);
   });
 });
 
 describe('resizeGuestOpening', () => {
   it('keeps the opening centred on its own centre line', () => {
     const start = arenaWithSideDoors();
-    const result = resizeGuestOpening(start, arena, 1, { width: 4200, height: 3600 });
+    const result = resizeGuestOpening(start, arena, 1, { width: 2400, height: 2100 });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // 13500 − (4200 − 3000) / 2 = 12900, and (30000 − 4200) / 2 = 12900 as well.
-    expect(result.design.openings[1]?.offset).toBe(12900);
-    expect(result.design.openings[1]?.size).toEqual({ width: 4200, height: 3600 });
+    // 19100 + (3000 − 2400) / 2 = 19400: the centre stays at 20600, inside the bay's legal 19050–19800.
+    expect(result.design.openings[1]?.offset).toBe(19400);
+    expect(result.design.openings[1]?.size).toEqual({ width: 2400, height: 2100 });
   });
 
   it('returns the placement reason when the new size fits nowhere on the wall', () => {
@@ -216,6 +227,13 @@ describe('resizeGuestOpening', () => {
     if (result.ok) return;
     // The engine's own sentence, passed through: the guest sees why, not just "it did not fit".
     expect(result.reason).toMatch(/wider than the 1800 mm wall allows/i);
+
+    // R3: on the 15 m gable the posts stand at 3800, 7500 and 11200, so the widest gap is 3575 mm
+    // with clearance. A 5100 door fits the wall but no gap: refused, with the reason in plain words.
+    const wide = resizeGuestOpening(arenaWithSideDoors(), arena, 0, { width: 5100, height: 3600 });
+    expect(wide.ok).toBe(false);
+    if (wide.ok) return;
+    expect(wide.reason).toMatch(/wider than the gap between them/i);
   });
 
   it('refuses a side resize when the wall has no length, with the engine reason', () => {

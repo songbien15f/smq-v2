@@ -167,7 +167,7 @@ export function DesignPanel({ type, loading }: { type: GuestBuildingTypeSpec | u
           ))}
         </div>
         <div className="g-controls-body">
-          <ControlAccordion design={design} type={type} issues={issues} group={group} />
+          <ControlAccordion design={design} type={type} group={group} />
         </div>
       </section>
 

@@ -3,37 +3,40 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
-  COLORBOND,
   configFromGuestDesign,
-  ridgeHeightMm,
+  previewFrameRows,
   withDimensions,
   type GuestBuildingTypeSpec,
   type GuestDesignInput,
 } from '@sq/core/domain';
 import type { CameraView, ViewMode } from '@sq/viewer3d';
-import { metresLabel, shedOf } from '../designOps';
-import { useGuest } from '../store';
+import { metresLabel } from '../designOps';
 import { closeTools, openTools, usePanels } from '../panels';
 import { DesignCheckChip } from './DesignCheckChip';
 import { GuestPlan } from './GuestPlan';
+import { StageAlert } from './StageAlert';
 import { StageMenu } from './StageMenu';
 import {
+  IconChevronLeft,
+  IconChevronRight,
   IconElevationFacing,
   IconFrame,
+  IconFullscreen,
+  IconFullscreenExit,
   IconLayers,
   IconList,
   IconNoRoof,
   IconPlanTop,
   IconRestart,
   IconRuler,
-  IconWind,
 } from './icons';
 
 type View = '2d' | '3d';
 
-const VIEWS: { id: View; label: string }[] = [
-  { id: '2d', label: '2D plan' },
-  { id: '3d', label: '3D model' },
+/** `short` is what the tab shows (05/12, a compact toolbar); `label` stays its accessible name. */
+const VIEWS: { id: View; label: string; short: string }[] = [
+  { id: '2d', label: '2D plan', short: '2D' },
+  { id: '3d', label: '3D model', short: '3D' },
 ];
 
 /** What the model draws. The labels are the menu's own; `id` is the viewer's `ViewMode`. */
@@ -98,9 +101,19 @@ function webglAvailable(): boolean {
  *   - **Dimensions** — a toggle that draws span, length, eave and ridge on the model.
  *   - **Reset view** — back to the opening three-quarter view, keeping the view mode and dimensions.
  *
- * The four sit in `.g-stage-tools` and keep their place (hidden) on the 2D tab, so the toolbar does not
- * move a row when the visitor switches views; the chosen view mode and the dimensions survive the switch
- * because they are state here rather than in the viewer.
+ * Since 05/12 the four are **icons only** (the word is in `aria-label` and in `title`, so it is still
+ * named for a screen reader and shown on hover), the tabs read "2D" / "3D", and a last chevron button
+ * folds the four away so only the tabs are left over the model. Folded is a state here, not a
+ * preference: it lasts while the page is open.
+ *
+ * **Full screen** (05/12) is not in the toolbar: it is its own button at the stage's top-right corner,
+ * on both tabs. It puts the whole workspace — rail, tools card, stage and assistant — on the screen with
+ * the Fullscreen API, and the same button (or Esc) leaves it. It is not drawn where the browser cannot
+ * do it (`document.fullscreenEnabled` is false, as on an iPhone).
+ *
+ * The four and the fold button sit in `.g-stage-tools` and keep their place (hidden) on the 2D tab, so
+ * the toolbar does not move when the visitor switches views; the chosen view mode and the dimensions
+ * survive the switch because they are state here rather than in the viewer.
  *
  * ## 3D is the default tab when the machine supports it (plan S8)
  *
@@ -134,10 +147,34 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
   const [showDims, setShowDims] = useState(false);
   /** Only one menu is open at a time; `null` is both closed. */
   const [menu, setMenu] = useState<'view' | 'elevations' | null>(null);
+  /** The 3D controls folded away behind the chevron, leaving only the two tabs. */
+  const [folded, setFolded] = useState(false);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const region = useGuest((s) => s.estimate);
+  const fullBtn = useRef<HTMLButtonElement | null>(null);
+  /** `null` until mounted: the server cannot know whether the browser allows full screen. */
+  const [canFull, setCanFull] = useState<boolean | null>(null);
+  const [isFull, setIsFull] = useState(false);
   const bp = usePanels((s) => s.bp);
   const leftOpen = usePanels((s) => s.leftOpen);
+
+  /* Follows the browser, so Esc or the browser's own control also flips the button back. */
+  useEffect(() => {
+    setCanFull(document.fullscreenEnabled === true);
+    const sync = () => setIsFull(document.fullscreenElement !== null);
+    sync();
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+
+  const toggleFull = () => {
+    if (document.fullscreenElement !== null) {
+      void document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    // The workspace, not the stage alone: the tools and the assistant stay reachable in full screen.
+    const target = fullBtn.current?.closest<HTMLElement>('.g-design') ?? null;
+    void target?.requestFullscreen().catch(() => undefined);
+  };
 
   useEffect(() => {
     const ok = webglAvailable();
@@ -147,9 +184,23 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
 
   /** Model numbers, rebuilt only when the design changes — not on every render of this component. */
   const config = useMemo(() => withDimensions(configFromGuestDesign(design, type)), [design, type]);
+  /*
+   * Purlin and girt rows for the drawing (04/12). The Guest page has no evaluation, so it uses the
+   * display-only rule in `@sq/core`; keyed on the four numbers it reads, because a new object on every
+   * render would make the viewer rebuild the whole scene (`Shed3D.tsx`).
+   */
+  const span = config?.span;
+  const wallHeight = config?.height;
+  const pitch = config?.roofPitchDeg;
+  const structure = config?.structureType;
+  const frameRows = useMemo(
+    () =>
+      span === undefined || wallHeight === undefined || pitch === undefined || structure === undefined
+        ? null
+        : previewFrameRows({ span, height: wallHeight, roofPitchDeg: pitch, structureType: structure }),
+    [span, wallHeight, pitch, structure],
+  );
 
-  const shed = shedOf(design, type);
-  const ridge = shed === null ? null : ridgeHeightMm(shed);
   const toolsOn = view === '3d' && config !== null;
 
   const onKey = (e: React.KeyboardEvent, i: number) => {
@@ -194,8 +245,10 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
             className="g-stage-tab"
             onClick={() => setView(v.id)}
             onKeyDown={(e) => onKey(e, i)}
+            aria-label={v.label}
+            title={v.label}
           >
-            {v.label}
+            {v.short}
           </button>
         ))}
         {/*
@@ -208,6 +261,7 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
           className={`g-stage-tools${toolsOn ? '' : ' g-stage-tools-off'}`}
           aria-hidden={toolsOn ? undefined : true}
         >
+          <div id="g-stage-tools-list" className="g-stage-tools-list" hidden={folded}>
           <StageMenu
             label="View mode"
             icon={<IconLayers />}
@@ -241,7 +295,6 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
             onClick={() => setShowDims((on) => !on)}
           >
             <IconRuler />
-            <span className="g-stage-btn-label">Dimensions</span>
           </button>
           <button
             type="button"
@@ -255,7 +308,23 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
             }}
           >
             <IconRestart />
-            <span className="g-stage-btn-label">Reset view</span>
+          </button>
+          </div>
+          <button
+            type="button"
+            id="g-stage-collapse"
+            className="g-stage-btn g-stage-fold"
+            aria-label={folded ? 'Show 3D tools' : 'Hide 3D tools'}
+            title={folded ? 'Show 3D tools' : 'Hide 3D tools'}
+            aria-expanded={!folded}
+            aria-controls="g-stage-tools-list"
+            disabled={!toolsOn}
+            onClick={() => {
+              setMenu(null);
+              setFolded((f) => !f);
+            }}
+          >
+            {folded ? <IconChevronRight /> : <IconChevronLeft />}
           </button>
         </div>
 
@@ -313,50 +382,41 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
                 bill does (`docs/KNOWN-DEVIATIONS.md`).
               */
               kneeBrace={design.building.kneeBrace === 'standard'}
+              frameRows={frameRows}
             />
           </div>
         )}
+        {/* Full screen: its own corner, top-right of the view, on both tabs (05/12). */}
+        {canFull === true ? (
+          <button
+            ref={fullBtn}
+            type="button"
+            className="g-stage-btn g-stage-full"
+            aria-label={isFull ? 'Exit full screen' : 'Full screen'}
+            title={isFull ? 'Exit full screen (Esc)' : 'Full screen'}
+            onClick={toggleFull}
+          >
+            {isFull ? <IconFullscreenExit /> : <IconFullscreen />}
+          </button>
+        ) : null}
       </div>
 
       {webgl === false ? (
         <p className="g-hint g-stage-3d-note">This browser cannot show the 3D model, so the plan is shown instead.</p>
       ) : null}
 
-      <ul className="g-stage-chips" aria-label="Design summary">
-        <li className="g-stat">
-          <span className="g-stat-label">Ridge</span>
-          <span className="g-stat-value">{ridge === null ? '—' : metresLabel(ridge)}</span>
-        </li>
-        <li className="g-stat">
-          <span className="g-stat-label">Bays</span>
-          <span className="g-stat-value">
-            {design.building.bayWidths.length} × ({design.building.bayWidths.map((w) => metresLabel(w)).join(' + ')})
-          </span>
-        </li>
-        <li className="g-stat">
-          <span className="g-stat-swatch" style={{ backgroundColor: COLORBOND[design.colours.roof] }} aria-hidden="true" />
-          <span className="g-stat-label">Roof</span>
-          <span className="g-stat-value">{design.colours.roof}</span>
-        </li>
-        <li className="g-stat">
-          <span className="g-stat-swatch" style={{ backgroundColor: COLORBOND[design.colours.walls] }} aria-hidden="true" />
-          <span className="g-stat-label">Walls</span>
-          <span className="g-stat-value">{design.colours.walls}</span>
-        </li>
-        <li className="g-stat g-stat-wind">
-          <IconWind />
-          {/*
-            The same `estimate` the wind box on ① reads, so the two cannot disagree. "Confirmed in your
-            quote" claimed more than the page knows: with a suburb-only address there is no region at
-            all, and an estimator has not seen anything yet.
-          */}
-          <span className="g-stat-value">
-            {region === null ? 'Wind: an estimator confirms' : `Wind: Region ${region} (indicative)`}
-          </span>
-        </li>
-        {/* The design check lives here now, next to the numbers it is about (2026-11-25). */}
-        <DesignCheckChip design={design} type={type} />
-      </ul>
+      {/*
+        The design check alone on the stage's bottom edge (05/12). Ridge, bays, colours and wind were
+        here too; they took a row of the model's room and repeat the "Design summary" popover in the
+        top bar, so they went to give the 2D/3D view the space.
+      */}
+      {/* The chip, then the one-line alert for a refused change or the design's first problem. */}
+      <div className="g-stage-foot">
+        <ul className="g-stage-chips" aria-label="Design check">
+          <DesignCheckChip design={design} type={type} />
+        </ul>
+        <StageAlert design={design} type={type} />
+      </div>
     </div>
   );
 }

@@ -1,12 +1,13 @@
 'use client';
 
 /**
- * "Design check" as a chip on the stage's summary row.
+ * "Design check" as a chip on the stage (05/12: the Ridge / Bays / Roof / Walls chips beside it are
+ * gone to give the 2D/3D view room; the top bar's "Design summary" carries those figures).
  *
  * ## Why a chip
  *
  * The findings belong to different groups (a bay width to Size, a corner window to Doors), so they cannot
- * be a tab of the controls card and they are not a step. A chip next to Ridge / Bays / Roof / Walls keeps
+ * be a tab of the controls card and they are not a step. A chip on the stage keeps
  * them one press away without spending a third of the card on a list that is usually empty.
  *
  * ## Two shapes, one list
@@ -18,15 +19,50 @@
  *
  * The list shows `review` items first, then `note`; `ok` items are hidden — "Nothing to flag" is the
  * sentence that covers them.
+ *
+ * ## The same problems the rail dots show (05/12)
+ *
+ * The rail's dots count `validateGuestDesign` problems (a door over a post, an opening off its wall),
+ * which the assessment does not produce. The chip read only the assessment, so it stayed green beside a
+ * dotted Doors button. Those problems are now `review` items here too, first in the list, each taking
+ * the guest to its group.
  */
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { validateGuestDesign, type AssessmentItem } from '@sq/core/domain';
+import { applyDesignFix } from '../assistantStore';
+import { fixForIssue, type DesignFix } from '../designFix';
 import { usePanels } from '../panels';
+import { useAssistantOffered } from './AssistantPanel';
+import { groupForIssuePath, panelIdFor } from './ControlAccordion';
 import { CheckItem, useAssessment } from './DesignCheck';
 import { IconAlert, IconCheck, IconInfo } from './icons';
 
 export function DesignCheckChip({ design, type }: { design: Parameters<typeof useAssessment>[0]; type: Parameters<typeof useAssessment>[1] }) {
-  const items = useAssessment(design, type);
+  const assessment = useAssessment(design, type);
+  /* The rail-dot problems, as `review` findings that open the group they belong to. */
+  /* Each carries its rule-based "AI fix" when one passes `validateGuestDesign` (designFix.ts). */
+  const problems = useMemo<(AssessmentItem & { fix: DesignFix | null })[]>(
+    () =>
+      validateGuestDesign(design, type).map((issue) => ({
+        level: 'review',
+        title: issue.message,
+        detail: 'This has to change before the request can be sent.',
+        focus: `#${panelIdFor(groupForIssuePath(issue.path))}`,
+        fix: fixForIssue(design, type, issue),
+      })),
+    [design, type],
+  );
+  const items = useMemo<(AssessmentItem & { fix?: DesignFix | null })[]>(
+    () => [...problems, ...assessment],
+    [problems, assessment],
+  );
+  /*
+   * A fix goes through the assistant: its thread shows the change, old → new, with Undo, and the guest
+   * can carry on talking about it. The list stays open, so the next problem can be fixed in place.
+   */
+  const assistantOffered = useAssistantOffered();
+  const applyFix = (fix: DesignFix, problem: string) => applyDesignFix(fix, problem, assistantOffered);
   const bp = usePanels((s) => s.bp);
   const [open, setOpen] = useState(false);
   const chipRef = useRef<HTMLButtonElement | null>(null);
@@ -139,7 +175,13 @@ export function DesignCheckChip({ design, type }: { design: Parameters<typeof us
     ) : (
       <ul className="g-check-list">
         {shown.map((item) => (
-          <CheckItem key={`${item.level}:${item.title}`} item={item} onGo={() => close(false)} />
+          <CheckItem
+            key={`${item.level}:${item.title}`}
+            item={item}
+            onGo={() => close(false)}
+            fix={item.fix}
+            onFix={applyFix}
+          />
         ))}
       </ul>
     );

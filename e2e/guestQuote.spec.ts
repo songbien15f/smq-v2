@@ -161,6 +161,11 @@ async function design(page: Page, { phone }: { phone: boolean }): Promise<void> 
   // because the "AI Assistant" dock's suggestion chips carry a sentence that starts with the same words.
   await openGroup(page, 'doors');
   await page.locator('#g-tools').getByRole('button', { name: 'Add a roller door', exact: true }).click();
+  // "+" opens a small form (05/12): the guest picks size, wall and spot, then adds.
+  const addForm = page.getByRole('dialog', { name: 'Add a roller door' });
+  await expect(addForm).toBeVisible();
+  await addForm.getByRole('button', { name: 'Add roller door' }).click();
+  await expect(addForm).toBeHidden();
   await expect(page.locator('.g-opening-name', { hasText: 'Roller door 2' })).toBeVisible();
 
   // A drawer covers the page while it is open, so a phone closes it again before moving on — the
