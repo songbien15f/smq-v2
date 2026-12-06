@@ -27,8 +27,15 @@ under `/admin/collections/users`.
 
 ## 2. Where content is edited
 
-The admin sidebar opens with a **Website pages** tree (one node per page), then
-**Site chrome**, then Payload's own grouped lists.
+The admin sidebar opens with an **Editor guide** link (`/admin/guide`, also
+linked from a card on the dashboard), then a **Website pages** tree (one node per
+page), then **Site chrome**, then Payload's own grouped lists.
+
+The editor guide is the editor-facing digest of sections 1–4 of this document.
+Its copy lives in `src/components/admin/guide/content.ts`; change both together.
+Its "public page → admin form" table is built from `src/components/admin/siteMap.ts`,
+the same list that drives the sidebar tree, so a new page added there shows up in
+both.
 
 ### Page content (globals)
 

@@ -70,3 +70,167 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+
+/* Editor guide link at the top of the page tree */
+.page-tree__link--guide {
+  margin: 0 0 16px;
+  border: 1px solid var(--theme-elevation-150);
+  font-weight: 600;
+}
+
+/* ---------- Dashboard card pointing at the editor guide ---------- */
+.guide-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin: 0 0 calc(var(--base) * 1.5);
+  padding: calc(var(--base) * 1.2);
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: 4px;
+  background: var(--theme-elevation-50);
+}
+
+.guide-card__title {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.guide-card__lead {
+  margin: 0 0 8px;
+  color: var(--theme-elevation-700);
+}
+
+.guide-card__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-card__links a,
+.editor-guide a {
+  color: var(--theme-elevation-1000);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.guide-card__button {
+  display: inline-block;
+  padding: 10px 18px;
+  border-radius: 4px;
+  background: var(--theme-elevation-1000);
+  color: var(--theme-elevation-0);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.guide-card__button:hover {
+  background: var(--theme-elevation-800);
+}
+
+/* ---------- Editor guide view (/admin/guide) ---------- */
+.editor-guide {
+  padding-top: calc(var(--base) * 2);
+  padding-bottom: calc(var(--base) * 4);
+}
+
+.editor-guide > p,
+.editor-guide__section > p,
+.editor-guide__section > ol {
+  max-width: 760px;
+}
+
+.editor-guide__title {
+  margin: 0 0 8px;
+}
+
+.editor-guide__lead {
+  margin: 0 0 24px;
+  font-size: 16px;
+  color: var(--theme-elevation-700);
+}
+
+.editor-guide__toc {
+  max-width: 760px;
+  margin: 0 0 32px;
+  padding: 16px 20px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: 4px;
+}
+
+.editor-guide__toc ol {
+  margin: 0;
+  padding-inline-start: 20px;
+  columns: 2;
+}
+
+.editor-guide__toc li {
+  padding: 2px 0;
+}
+
+.editor-guide__section {
+  padding-top: 24px;
+  border-top: 1px solid var(--theme-elevation-100);
+  margin-top: 24px;
+  scroll-margin-top: 80px;
+}
+
+.editor-guide__section h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+
+.editor-guide__section p {
+  line-height: 1.6;
+}
+
+.editor-guide__steps li {
+  margin-bottom: 6px;
+  line-height: 1.6;
+}
+
+.editor-guide__tip {
+  padding: 10px 14px;
+  border-inline-start: 3px solid var(--theme-elevation-400);
+  background: var(--theme-elevation-50);
+}
+
+.editor-guide__table-wrap {
+  overflow-x: auto;
+  margin: 16px 0 0;
+}
+
+.editor-guide__table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.editor-guide__table th,
+.editor-guide__table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--theme-elevation-150);
+  text-align: start;
+  vertical-align: top;
+}
+
+.editor-guide__table th {
+  color: var(--theme-elevation-600);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .editor-guide__toc ol {
+    columns: 1;
+  }
+}
+
+.editor-guide__section > p {
+  margin: 0 0 10px;
+}

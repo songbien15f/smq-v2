@@ -2,6 +2,7 @@
 
 import React from 'react'
 import { usePathname } from 'next/navigation'
+import { CHROME, GUIDE_HREF, PAGES, type PageNode } from './siteMap'
 
 /**
  * Page tree for the admin sidebar.
@@ -15,55 +16,6 @@ import { usePathname } from 'next/navigation'
  * `ready: false` marks a page whose form does not exist yet; those links are
  * rendered muted and disabled rather than pointing at a 404.
  */
-type PageNode = {
-  label: string
-  href: string
-  ready?: boolean
-  children?: PageNode[]
-}
-
-const PAGES: PageNode[] = [
-  { label: 'Home', href: '/admin/globals/home-page' },
-  { label: 'Capabilities', href: '/admin/globals/capabilities-page' },
-  { label: 'Process', href: '/admin/globals/process-page' },
-  { label: 'Quality', href: '/admin/globals/quality-page' },
-  {
-    label: 'Projects',
-    href: '/admin/globals/projects-page',
-    children: [
-      { label: 'Project entries', href: '/admin/collections/projects' },
-      { label: 'Detail template', href: '/admin/globals/project-detail-settings' },
-    ],
-  },
-  {
-    label: 'Products',
-    href: '/admin/globals/products-page',
-    children: [{ label: 'Product groups', href: '/admin/collections/product-groups' }],
-  },
-  {
-    label: 'Team',
-    href: '/admin/globals/team-page',
-    children: [{ label: 'Team members', href: '/admin/collections/team-members' }],
-  },
-  {
-    label: 'Contact',
-    href: '/admin/globals/contact-page',
-    children: [
-      { label: 'Offices', href: '/admin/collections/offices' },
-      { label: 'Inquiries', href: '/admin/collections/inquiries' },
-    ],
-  },
-  { label: 'Privacy', href: '/admin/globals/privacy-page' },
-]
-
-const CHROME: PageNode[] = [
-  { label: 'Site Settings', href: '/admin/globals/site-settings' },
-  { label: 'Header', href: '/admin/globals/header' },
-  { label: 'Footer', href: '/admin/globals/footer' },
-  { label: 'Media library', href: '/admin/collections/media' },
-  { label: 'Users', href: '/admin/collections/users' },
-]
-
 function Node({ node, pathname, depth }: { node: PageNode; pathname: string; depth: number }) {
   const active = pathname === node.href || pathname.startsWith(`${node.href}/`)
 
@@ -100,6 +52,13 @@ export default function PageTreeNav() {
 
   return (
     <nav className="page-tree" aria-label="Website pages">
+      <a
+        className={`page-tree__link page-tree__link--guide${pathname === GUIDE_HREF ? ' page-tree__link--active' : ''}`}
+        href={GUIDE_HREF}
+        aria-current={pathname === GUIDE_HREF ? 'page' : undefined}
+      >
+        Editor guide
+      </a>
       <p className="page-tree__title">Website pages</p>
       <ul className="page-tree__list">
         {PAGES.map((page) => (

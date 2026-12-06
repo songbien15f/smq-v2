@@ -36,6 +36,16 @@ export default buildConfig({
     components: {
       // Site pages surfaced as one tree, above Payload's own grouped links.
       beforeNavLinks: ['@/components/admin/PageTreeNav#default'],
+      // Short pointer to the editor guide above the dashboard's collection cards.
+      beforeDashboard: ['@/components/admin/guide/GuideCard#default'],
+      views: {
+        // Editor guide at /admin/guide; the view itself redirects anonymous visitors to login.
+        editorGuide: {
+          Component: '@/components/admin/guide/GuideView#default',
+          path: '/guide',
+          meta: { title: 'Editor guide' },
+        },
+      },
     },
   },
   collections: [Users, Media, Projects, TeamMembers, ProductGroups, Offices, Inquiries],
