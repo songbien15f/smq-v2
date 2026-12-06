@@ -28,7 +28,7 @@ import { fallsToBothSides } from './types';
 import { skillionRiseMm } from './roof';
 import { bayWidthsFor, positionsFromWidths } from './bays';
 import { fallbackInfillCount, infillPositions } from './infill';
-import { bracedBays, type BracingPlan } from './bracingPlan';
+import { bracedBays, isDoor, openingPlanSpan, type BracingPlan } from './bracingPlan';
 import { buildWallGeometries, wallHolesFor } from './walls';
 import type { OpeningPart } from './openings3d';
 
@@ -1097,8 +1097,10 @@ export function frameParts(
   const plateHalf = FRAME_SECTION * 0.8;
   const lines = rafterLines(shed, roof);
 
-  for (const bayZ of bayPositions) {
+  bayPositions.forEach((bayZ, frameIndex) => {
     const z = clamp(bayZ, inset, shed.length - inset);
+    // The end frames stand in the gable walls, where a door can reach up past a knee brace's foot.
+    const endWall = frameIndex === 0 ? 'front' : frameIndex === bayPositions.length - 1 ? 'back' : null;
     for (const x of columnX) {
       /*
        * The column stops **under** the rafter, its top cut to the rafter's slope, so the two meet on
@@ -1154,16 +1156,48 @@ export function frameParts(
      */
     for (const side of [-1, 1] as const) {
       const innerX = side === -1 ? FRAME_LINE + FRAME_SECTION : shed.span - FRAME_LINE - FRAME_SECTION;
-      if (hasBrace) {
-        const brace = kneeBraceParts(shed, innerX, side, z, lines.underside, braceLength);
+      const brace = hasBrace ? kneeBraceParts(shed, innerX, side, z, lines.underside, braceLength) : null;
+      if (brace !== null && !(endWall !== null && kneeBraceHitsDoor(shed, endWall, innerX, side, braceLength))) {
         parts.push(...brace);
       } else {
         parts.push(gussetPart(side, innerX, lines.underside(innerX), z));
       }
     }
-  }
+  });
 
   return parts;
+}
+
+/**
+ * Whether a door in a gable end reaches into the knee brace of that end's frame.
+ *
+ * The brace drops from the rafter to a foot on the corner column (`kneeBraceParts`: 45°, legs
+ * `length / √2`, at most half the wall). A door near that corner rises past the foot, so the strap
+ * would be drawn straight through the opening — a roller door with a bar across it (06/12). There the
+ * frame keeps its bracket (`gussetPart`) instead, as a design without knee braces does. The door's
+ * own frame (`OPENING_SECTION`) counts: the strap may not cut the jamb either. Drawing only — the bill
+ * still counts its braces its own way (BOM frozen).
+ */
+function kneeBraceHitsDoor(
+  shed: DimensionedShed,
+  wall: 'front' | 'back',
+  innerX: number,
+  side: 1 | -1,
+  lengthMm: number,
+): boolean {
+  if (!hasEndWalls(shed)) return false;
+  const leg = Math.min(lengthMm / Math.SQRT2, shed.height / 2);
+  const footY = shed.height - leg;
+  const x0 = Math.min(innerX, innerX - side * leg);
+  const x1 = Math.max(innerX, innerX - side * leg);
+  return shed.openings
+    .filter((opening) => opening.wall === wall && isDoor(opening))
+    .some((opening) => {
+      const span = openingPlanSpan(shed, opening);
+      const from = span.from - OPENING_SECTION;
+      const to = span.to + OPENING_SECTION;
+      return from < x1 && to > x0 && opening.height + OPENING_SECTION > footY;
+    });
 }
 
 /**

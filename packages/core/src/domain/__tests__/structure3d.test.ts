@@ -897,6 +897,40 @@ describe('knee brace and gusset', () => {
       expect(brace.position[1] - (brace.size?.[1] ?? 0) / 2).toBeGreaterThanOrEqual(-1);
     }
   });
+
+  /*
+   * 06/12: on a gable end the end frame's strap ran across a roller door standing near the corner
+   * column. That frame gets the bracket instead, on that side only; the BOM is unchanged.
+   */
+  it('swaps the strap for a bracket where it would cross a gable-end door', () => {
+    const roller = (wall: Opening['wall'], offset: number): Opening => ({
+      ...door(wall, offset, 2400),
+      type: 'roller_door',
+      height: 2100,
+    });
+    const frames = bayWidthsFor(s).length + 1;
+    // 3000 mm walls: the strap's foot (3000 − 1768) is well below a 2100 door's head.
+    const count = (doors: Opening[], height = 3000) => {
+      const design = shed({ openings: doors, height });
+      const parts = frameParts(design, roofGeometry(design), { kneeBrace: true });
+      return {
+        braces: parts.filter((part) => part.kind === 'knee-brace').length,
+        gussets: parts.filter((part) => part.kind.startsWith('gusset-')).map((part) => part.kind),
+      };
+    };
+    // Front door against the left corner, back door against its own left corner (the model right).
+    const front = count([roller('front', 200)]);
+    expect(front.braces).toBe(frames * 2 - 1);
+    expect(front.gussets).toHaveLength(1);
+    const back = count([roller('back', 200)]);
+    expect(back.braces).toBe(frames * 2 - 1);
+    expect(back.gussets).toHaveLength(1);
+    // A centred door clears both straps.
+    const centred = count([roller('front', (s.span - 2400) / 2)]);
+    expect(centred.braces).toBe(frames * 2);
+    // On 4200 mm walls the strap's foot (2432) clears the door head plus its frame, so it stays.
+    expect(count([roller('front', 200)], 4200).braces).toBe(frames * 2);
+  });
 });
 
 describe('end-wall columns (mullions)', () => {

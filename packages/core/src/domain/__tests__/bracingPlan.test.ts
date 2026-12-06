@@ -54,29 +54,29 @@ describe('side walls', () => {
   });
 
   it('drops the brace on a two-bay wall when the first bay holds a door', () => {
-    const s = withBays([3000, 3000], { openings: [door('left', 200)] });
-    expect(bayIndexes(s, 'left')).toEqual([1]);
+    const s = withBays([3000, 3000], { openings: [door('right', 200)] });
+    expect(bayIndexes(s, 'right')).toEqual([1]);
     // The other wall is untouched: a door is on one wall only.
-    expect(bayIndexes(s, 'right')).toEqual([0, 1]);
+    expect(bayIndexes(s, 'left')).toEqual([0, 1]);
   });
 
   it('moves the first brace inward on a four-bay wall', () => {
-    const s = withBays([3000, 3000, 3000, 3000], { openings: [door('left', 200)] });
-    expect(bayIndexes(s, 'left')).toEqual([1, 3]);
+    const s = withBays([3000, 3000, 3000, 3000], { openings: [door('right', 200)] });
+    expect(bayIndexes(s, 'right')).toEqual([1, 3]);
   });
 
   it('keeps moving inward past a second door', () => {
     const s = withBays([3000, 3000, 3000, 3000], {
-      openings: [door('left', 200), door('left', 3200)],
+      openings: [door('right', 200), door('right', 3200)],
     });
-    expect(bayIndexes(s, 'left')).toEqual([2, 3]);
+    expect(bayIndexes(s, 'right')).toEqual([2, 3]);
   });
 
   it('gives nothing when every bay holds a door', () => {
     const s = withBays([3000, 3000, 3000], {
-      openings: [door('left', 200), door('left', 3200), door('left', 6200)],
+      openings: [door('right', 200), door('right', 3200), door('right', 6200)],
     });
-    expect(bayIndexes(s, 'left')).toEqual([]);
+    expect(bayIndexes(s, 'right')).toEqual([]);
   });
 
   it('does not count a window as a door', () => {
@@ -85,8 +85,17 @@ describe('side walls', () => {
   });
 
   it('counts a PA door: it has to open', () => {
-    const pa: Opening = { ...door('left', 200, 820), type: 'pa_door', height: 2040 };
-    expect(bayIndexes(withBays([3000, 3000], { openings: [pa] }), 'left')).toEqual([1]);
+    const pa: Opening = { ...door('right', 200, 820), type: 'pa_door', height: 2040 };
+    expect(bayIndexes(withBays([3000, 3000], { openings: [pa] }), 'right')).toEqual([1]);
+  });
+
+  /*
+   * Offsets run from the wall's left corner as seen from outside (`walls.ts`): on the left wall that
+   * is the **back** corner, so a door 200 mm in stands in the last bay, not the first (06/12).
+   */
+  it('reads a left-wall door from the back corner', () => {
+    const s = withBays([3000, 3000, 3000, 3000], { openings: [door('left', 200)] });
+    expect(bayIndexes(s, 'left')).toEqual([0, 2]);
   });
 });
 
@@ -127,6 +136,18 @@ describe('gable ends', () => {
       openings: [door('front', 100, 4200), door('front', 4700, 4200)],
     });
     expect(bracedBays(s).ends.front).toBeNull();
+  });
+
+  /*
+   * The back wall is seen from behind, so its "left corner" is the model's right: a door 500 mm from
+   * that corner stands in the right-hand cell, and the left cell is the free one (06/12 — the brace
+   * used to cross a back-wall roller door).
+   */
+  it('reads a back-wall door from its own left corner, the model right', () => {
+    const s = shed({ span, length: 6000, bayWidths: [3000, 3000], bays: 2, openings: [door('back', 500, 2400)] });
+    expect(bracedBays(s).ends.back).toEqual({ fromMm: 0, toMm: span / 2 });
+    const mirrored = shed({ span, length: 6000, bayWidths: [3000, 3000], bays: 2, openings: [door('back', 6100, 2400)] });
+    expect(bracedBays(mirrored).ends.back).toEqual({ fromMm: span / 2, toMm: span });
   });
 });
 

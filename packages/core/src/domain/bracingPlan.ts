@@ -65,7 +65,7 @@ export interface BracingPlan {
 }
 
 /** True for a door that must be able to open: a window is not one. */
-function isDoor(opening: Opening): boolean {
+export function isDoor(opening: Opening): boolean {
   return opening.type === 'roller_door' || opening.type === 'sliding_door' || opening.type === 'pa_door';
 }
 
@@ -90,12 +90,28 @@ function openingSpan(shed: DimensionedShed, opening: Opening): { from: number; t
   }
 }
 
-/** Does any door on `wall` overlap the run `[from, to)`? */
+/**
+ * The plan extent of an opening in **model** coordinates, mm: `x` from the left side wall for a gable
+ * end, `z` from the front for a side wall — the frame the bays, cells and braces are laid out in.
+ *
+ * `openingSpan` measures from the wall's left corner *as seen from outside* (`walls.ts`). On the
+ * `front` and `right` walls that corner is the model origin; on `back` and `left` the wall is turned
+ * round (`rotationY` π and π/2), so the run is mirrored. Comparing the two frames unmirrored braced the
+ * very cell a back-wall door stood in (06/12).
+ */
+export function openingPlanSpan(shed: DimensionedShed, opening: Opening): { from: number; to: number } {
+  const span = openingSpan(shed, opening);
+  if (opening.wall !== 'back' && opening.wall !== 'left') return span;
+  const wallLength = opening.wall === 'left' ? shed.length : shed.span;
+  return { from: wallLength - span.to, to: wallLength - span.from };
+}
+
+/** Does any door on `wall` overlap the model run `[from, to)`? */
 function hasDoorBetween(shed: DimensionedShed, wall: 'front' | 'back' | 'left' | 'right', from: number, to: number): boolean {
   return shed.openings
     .filter((opening) => opening.wall === wall && isDoor(opening))
     .some((opening) => {
-      const span = openingSpan(shed, opening);
+      const span = openingPlanSpan(shed, opening);
       return span.from < to && span.to > from;
     });
 }
