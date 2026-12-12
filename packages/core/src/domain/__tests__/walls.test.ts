@@ -73,10 +73,11 @@ describe('buildWallGeometries', () => {
   });
   it('positions the four walls around the shed footprint', () => {
     const w = buildWallGeometries(shed);
-    expect(w.find((x) => x.side === 'front')!.transform.position).toEqual([0, 0, 0]);
-    expect(w.find((x) => x.side === 'back')!.transform.position).toEqual([12000, 0, 24000]);
-    expect(w.find((x) => x.side === 'left')!.transform.position).toEqual([0, 0, 24000]);
-    expect(w.find((x) => x.side === 'right')!.transform.position).toEqual([12000, 0, 0]);
+    // The sheeting stands outside the slab: each origin is one sheet depth (50) outward (spec R3).
+    expect(w.find((x) => x.side === 'front')!.transform.position).toEqual([0, 0, -50]);
+    expect(w.find((x) => x.side === 'back')!.transform.position).toEqual([12000, 0, 24050]);
+    expect(w.find((x) => x.side === 'left')!.transform.position).toEqual([-50, 0, 24000]);
+    expect(w.find((x) => x.side === 'right')!.transform.position).toEqual([12050, 0, 0]);
   });
   it('places each wall so its local x=0 corner is the corner u is measured from', () => {
     const w = buildWallGeometries(shed);
@@ -88,7 +89,7 @@ describe('buildWallGeometries', () => {
       };
     };
     const front = w.find((x) => x.side === 'front')!;
-    expect(corner(front, 0)).toEqual({ X: 0, Z: 0 });
+    expect(corner(front, 0)).toEqual({ X: 0, Z: -50 });
     expect(corner(front, front.width).X).toBeCloseTo(12000);
     const back = w.find((x) => x.side === 'back')!;
     expect(corner(back, 0).X).toBeCloseTo(12000);
@@ -147,15 +148,16 @@ function oldBuild(shed: DimensionedShed) {
   const SIDES: WallSide[] = ['front', 'back', 'left', 'right'];
   const wallTransform = (side: WallSide) => {
     const { span, length } = shed;
+    // 11/12: the sheeting stands outside the slab, so each origin moved 50 outward (spec R3).
     switch (side) {
       case 'back':
-        return { position: [span, 0, length] as [number, number, number], rotationY: Math.PI };
+        return { position: [span, 0, length + 50] as [number, number, number], rotationY: Math.PI };
       case 'left':
-        return { position: [0, 0, length] as [number, number, number], rotationY: Math.PI / 2 };
+        return { position: [-50, 0, length] as [number, number, number], rotationY: Math.PI / 2 };
       case 'right':
-        return { position: [span, 0, 0] as [number, number, number], rotationY: -Math.PI / 2 };
+        return { position: [span + 50, 0, 0] as [number, number, number], rotationY: -Math.PI / 2 };
       default:
-        return { position: [0, 0, 0] as [number, number, number], rotationY: 0 };
+        return { position: [0, 0, -50] as [number, number, number], rotationY: 0 };
     }
   };
   return SIDES.map((side) => {

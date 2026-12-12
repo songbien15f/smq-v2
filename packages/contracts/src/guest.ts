@@ -66,6 +66,13 @@ export const guestCladdingSchema = z.enum(['vertical', 'horizontal']);
  */
 export const guestWallProfileSchema = z.enum(['trimdek', 'corro', 'lo-rib', 'tl-5']);
 export type GuestWallProfile = z.infer<typeof guestWallProfileSchema>;
+/**
+ * The downpipe material: the book's two `downpipe_kind` values, `PVC` and `STEEL`. Unlike the wall
+ * profile this one **is priced** — it becomes `ShedConfig.downpipeType`, which the gutter group reads.
+ * Optional so a design stored before the field existed still parses (it is drawn and priced as PVC).
+ */
+export const guestDownpipeSchema = z.enum(['pvc', 'steel']);
+export type GuestDownpipe = z.infer<typeof guestDownpipeSchema>;
 export const guestTypeModeSchema = z.enum(['design', 'enquiry']);
 export const guestEnclosureSchema = z.enum(['enclosed', 'roof_only']);
 export const guestWindRegionSchema = z.enum(['A', 'B', 'C', 'D']);
@@ -113,6 +120,10 @@ export const guestBuildingSpecSchema = z
     cladding: guestCladdingSchema,
     /** Recorded for the estimator and drawn in 3D; never priced (the book has no Trimdek). */
     wallProfile: guestWallProfileSchema.optional(),
+    /** The roof sheet's profile (11/12, spec R6). Absent = the preset's (Corro). Drawn in 3D. */
+    roofProfile: guestWallProfileSchema.optional(),
+    /** PVC (white, round) or steel (100×75, painted). Priced: maps to `ShedConfig.downpipeType`. */
+    downpipe: guestDownpipeSchema.optional(),
   })
   .strict();
 export type GuestBuildingSpec = z.infer<typeof guestBuildingSpecSchema>;

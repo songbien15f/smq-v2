@@ -58,7 +58,16 @@ function withColour(colours: GuestColourChoice, part: Part, name: string): Guest
   }
 }
 
-export function SwatchGrid({ colours, allowed }: { colours: GuestColourChoice; allowed: readonly string[] }) {
+export function SwatchGrid({
+  colours,
+  allowed,
+  pvcDownpipe = false,
+}: {
+  colours: GuestColourChoice;
+  allowed: readonly string[];
+  /** A PVC downpipe is stocked in White only, so its colour is not a choice (drawn white in 3D). */
+  pvcDownpipe?: boolean;
+}) {
   const { barge, gutter, downpipe } = colours.trim;
   const [separate, setSeparate] = useState(barge !== gutter || barge !== downpipe);
   const [part, setPart] = useState<Part>('walls');
@@ -149,12 +158,23 @@ export function SwatchGrid({ colours, allowed }: { colours: GuestColourChoice; a
         <span>Choose trim parts separately</span>
       </label>
 
-      <p className="g-colour-current" aria-live="polite">
-        {PART_NAMES[shown]}: <strong>{current}</strong>
-      </p>
+      {shown === 'downpipe' && pvcDownpipe ? (
+        <p className="g-colour-current" aria-live="polite">
+          Downpipe: <strong>White</strong> — PVC downpipes are white. Choose a steel downpipe to colour it.
+        </p>
+      ) : (
+        <>
+          <p className="g-colour-current" aria-live="polite">
+            {PART_NAMES[shown]}: <strong>{current}</strong>
+          </p>
+          {shown === 'trim' && pvcDownpipe ? (
+            <p className="g-hint">Barge and gutter take this colour; PVC downpipes stay white.</p>
+          ) : null}
 
-      {grid(painted, 'Colorbond® colours')}
-      {grid(unpainted, 'Unpainted')}
+          {grid(painted, 'Colorbond® colours')}
+          {grid(unpainted, 'Unpainted')}
+        </>
+      )}
     </div>
   );
 }

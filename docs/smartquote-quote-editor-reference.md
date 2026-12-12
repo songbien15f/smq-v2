@@ -1441,6 +1441,28 @@ trong mặt phẳng mái vẫn trỏ đúng — có test cho chính công thức
 
 **Khung theo ảnh mẫu (04/12):** kèo hạ xuống để xà gồ **nằm trên** kèo (`rafterLines.top` = mặt dưới tôn − `PURLIN_SECTION` − `PURLIN_CLEAR` 15); hàng xà gồ đầu là xà gồ biên, tâm ở `FRAME_LINE + 50`, ngồi trọn trên đầu cột. Đà tường nằm **ngoài** mặt cột (tâm `WALL_DEPTH + FRAME_GAP/2` = 100), các hàng chia đều trong (0, đỉnh cột), không hàng nào sát nền. Giằng là thanh tròn mảnh 30×30 (`BRACE_ROD`, desktop `WINDBRACING_RADIUS = 20`), giằng mái nằm dưới xà gồ 15 mm. **Giằng tường nằm trong mặt phẳng cột**, không nằm trong khe đà tường: giằng hông ở tâm cột (`FRAME_LINE + FRAME_SECTION/2` = 225), lên tới mặt dưới kèo − 40. Giằng đầu hồi nằm trong khung đầu hồi, lệch vào trong 60 mm (`END_BRACE_OFFSET`) để tránh knee brace rộng 90 mm. Trước đây giằng nằm ở x/z = 100, trùng với đà tường, nên xuyên qua mọi hàng đà. Khoang giằng vẫn do `bracingPlan` chọn. Màu kẽm sáng: khung `#c4c9cd`, xà gồ/đà `#b3b9be`, giằng `#5f666b`. Các phần thép kết cấu dùng finish `galvanised` (kẽm mờ, `metalness 0.2`, `roughness 0.55` trong `PartMesh.tsx`), không dùng `metal`: `metal` phản chiếu căn phòng nên làm khung trông màu than. Máng xối và ống thoát vẫn là `metal`. **Guest** giờ có xà gồ và đà tường: `previewFrameRows` (`domain/frameRowsPreview.ts`, chỉ để vẽ, cùng luật `rowsFor`, khoảng cách cố định 1200/1500) — dealer vẫn dùng `frameLayout` của sách giá. Chỉ hình 3D đổi, `golden.ts` chỉ khác dòng PID. Report: `docs/reports/2026-12-04-frame-reference.md`.
 
+### 12.6g 3D chi tiết kiểu CAD cho trang Guest (11–12/12, FOR_DUY.docx)
+
+Spec `docs/specs/guest-3d-chi-tiet-cad.md`, plan `docs/plans/guest-3d-chi-tiet-cad.md`, report ảnh
+trước/sau `docs/reports/2026-12-11-guest-3d-cad.md`. Chỉ hình 3D và dữ liệu thiết kế Guest đổi;
+**BOM, giá, 2D không đổi**.
+
+| # | Nay | Ở đâu |
+|---|---|---|
+| 1 | Menu View mode: Full · No roof · **No wall** · **No options** · Frame. Tuỳ chọn gắn tường (`horizontal_cladding`, `dividing_wall`, `gable_infill`, `stable`) ẩn cùng tường. Guest chưa có extras nên "No options" hiện giống Full | `Shed3D.tsx` `viewModeLayers`, `Stage.tsx` |
+| 2 | Thư viện mặt cắt: `bentPlate`, `cSection`, `topHat`, `gutterChannel`, `angleSection`, `sectionMember` | `domain/sections.ts` |
+| 3 | Flashing dày 1 mm. Corner/barge là thép góc 100 × 100 × 1. Ridge 150 đè lên barge. Giằng là dây dẹt 50 × 1 | `structure3d.ts` |
+| 4 | Ống xả: PVC Ø100 trắng hoặc thép 100 × 75, cách góc 100. `building.downpipe: 'pvc' \| 'steel'`, có chip và dòng tóm tắt. PVC khoá màu trắng | `guest.ts`, `ControlAccordion.tsx` |
+| 5 | Máng xối 3 mặt 150/150/100, dày 1, có nắp đầu. Mái chìa 50 | KNOWN-DEVIATIONS dòng 83 |
+| 6 | Tôn tường đứng ngoài mép slab (`WALL_SHEET_DEPTH`, `WALL_SKIRT` −50). `FRAME_LINE = 100` tính từ mép slab. Góc tường đổ ra 50 | `walls.ts`, `structure3d.ts` |
+| 7 | Cột C 200 × 100 × 20 × 2, vẽ 3 tấm, `FRAME_Z_INSET = 150`. Girt top-hat 98 × 100. Eave dùng Cee, thay hàng purlin mái hiên. Bỏ hàng girt đầu hồi trên cùng khi có ≥ 2 hàng. Bỏ gusset | KNOWN-DEVIATIONS dòng 84–85 |
+| 8 | Hai hàng girt đầu hồi song song kèo (`girt-gable-1/2`): hàng 1 cách mặt dưới tôn mái `GABLE_GIRT_TOP = 150`, hai dải cách nhau thông thuỷ `GABLE_GIRT_STEP = 150`. Khung cửa cắt girt (`slopedGirtRuns`), mullion thì không | `structure3d.ts` |
+| 9 | Tôn mái có sóng thật (`RibbedRoof`, khi `ribbedWalls` bật — chỉ Guest). Ô **Roof sheeting** có 4 profile như tường; `building.roofProfile?` → `ShedConfig.roofProfile`; chưa chọn thì lấy profile của preset (Corro). Nhà 30 × 60 khi xoay đạt ~143 fps | `Shed3D.tsx`, `guest.ts`, `qa/guest-3d-cad-2026-12/perf.mjs` |
+
+Guest không hiện giá, nên chọn profile mái chỉ đổi hình 3D và dữ liệu gửi dealer. Sách giá không có
+Trimdek (`view_cost_sheeting` chỉ có Corro, Lo-Rib, TL-5), nên dealer định giá mái/tường Trimdek sẽ
+gặp `SHEETING_PRICE_MISSING`.
+
 ### Cửa — mỗi loại một bộ phần cứng
 
 | Loại | Mảnh |

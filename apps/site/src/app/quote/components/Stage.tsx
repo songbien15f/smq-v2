@@ -25,7 +25,9 @@ import {
   IconFullscreenExit,
   IconLayers,
   IconList,
+  IconNoOptions,
   IconNoRoof,
+  IconNoWall,
   IconPlanTop,
   IconRestart,
   IconRuler,
@@ -43,6 +45,8 @@ const VIEWS: { id: View; label: string; short: string }[] = [
 const VIEW_MODES: { id: ViewMode; label: string; icon: React.ReactNode }[] = [
   { id: 'full', label: 'Full', icon: <IconLayers /> },
   { id: 'no-roof', label: 'No roof', icon: <IconNoRoof /> },
+  { id: 'no-wall', label: 'No wall', icon: <IconNoWall /> },
+  { id: 'no-options', label: 'No options', icon: <IconNoOptions /> },
   { id: 'frame', label: 'Frame', icon: <IconFrame /> },
 ];
 

@@ -182,6 +182,8 @@ export function summaryRows(
         KNEE_LABEL[building.kneeBrace],
         `${CLADDING_LABEL[building.cladding]} cladding`,
         `Wall sheeting: ${WALL_PROFILE_LABEL[building.wallProfile ?? 'trimdek']}`,
+        `Roof sheeting: ${WALL_PROFILE_LABEL[building.roofProfile ?? 'corro']}`,
+        `Downpipe: ${building.downpipe === 'steel' ? 'Steel 100 × 75' : 'PVC (white)'}`,
       ],
       step: 'design',
       focus: '#g-slab input:checked',

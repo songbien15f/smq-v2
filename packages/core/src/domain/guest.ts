@@ -73,6 +73,9 @@ export type GuestCladding = 'vertical' | 'horizontal';
  */
 export type GuestWallProfile = 'trimdek' | 'corro' | 'lo-rib' | 'tl-5';
 
+/** The downpipe material, as the book's `downpipe_kind` (`PVC`, `STEEL`). Priced. */
+export type GuestDownpipe = 'pvc' | 'steel';
+
 export interface GuestBuildingSpec {
   span: number;
   height: number;
@@ -85,6 +88,13 @@ export interface GuestBuildingSpec {
   cladding: GuestCladding;
   /** Optional: a design saved before 03/12 has none and is drawn as Trimdek. */
   wallProfile?: GuestWallProfile;
+  /**
+   * The roof sheet's profile, the same four choices (11/12, spec R6). Optional: absent keeps the
+   * preset's roof profile (Corro), which is what every design saved before it was drawn and sent as.
+   */
+  roofProfile?: GuestWallProfile;
+  /** Optional: a design saved before 11/12 has none and is drawn and priced as PVC. */
+  downpipe?: GuestDownpipe;
 }
 
 export interface GuestOpeningSpec {
@@ -530,7 +540,7 @@ export function guestDesignFromType(type: GuestBuildingTypeSpec, site?: GuestSit
     typeId: type.id,
     typeVersion: type.version,
     ...(site === undefined ? {} : { site }),
-    building: { ...c.start, wallProfile: 'trimdek', bayWidths: [...c.start.bayWidths] },
+    building: { ...c.start, wallProfile: 'trimdek', downpipe: 'pvc', bayWidths: [...c.start.bayWidths] },
     openings: c.openings.defaults.map((o) => ({ ...o, size: { ...o.size } })),
     colours: { ...c.colours.defaults, trim: { ...c.colours.defaults.trim } },
   };
@@ -624,8 +634,13 @@ export function configFromGuestDesign(design: GuestDesignInput, type: GuestBuild
     openings: design.openings.map(toOpening),
     options: [...(base.options ?? []), ...claddingOptions(building)],
     stateCode: design.site?.state ?? base.stateCode,
-    // The Guest's wall sheeting choice; the roof profile stays the preset's.
+    // The Guest's sheeting choices; a design that never picked a roof keeps the preset's.
     wallProfile: PROFILE_NAME[building.wallProfile ?? 'trimdek'],
+    roofProfile:
+      building.roofProfile === undefined ? base.roofProfile : PROFILE_NAME[building.roofProfile],
+    // The book's `downpipe_kind`. A design without the field keeps the preset's (empty = PVC in the BOM).
+    downpipeType:
+      building.downpipe === 'steel' ? 'STEEL' : building.downpipe === 'pvc' ? 'PVC' : base.downpipeType,
     colors: {
       ...base.colors,
       wall: hex(colours.walls, base.colors.wall),
@@ -698,6 +713,8 @@ export function upgradeGuestDesign(raw: unknown): GuestDesignInput | null {
         kneeBrace: building.kneeBrace === 'none_if_possible' ? 'none_if_possible' : 'standard',
         cladding: building.cladding === 'horizontal' ? 'horizontal' : 'vertical',
         wallProfile: isGuestWallProfile(building.wallProfile) ? building.wallProfile : 'trimdek',
+        ...(isGuestWallProfile(building.roofProfile) ? { roofProfile: building.roofProfile } : {}),
+        downpipe: building.downpipe === 'steel' ? 'steel' : 'pvc',
       },
       openings,
       colours,
@@ -732,6 +749,7 @@ export function upgradeGuestDesign(raw: unknown): GuestDesignInput | null {
       kneeBrace: 'standard',
       cladding: 'vertical',
       wallProfile: 'trimdek',
+      downpipe: 'pvc',
     },
     openings,
     colours,

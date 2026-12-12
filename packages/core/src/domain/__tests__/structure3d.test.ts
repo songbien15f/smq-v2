@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TEST_SHED } from '../defaults';
 import type { DimensionedShed, Opening } from '../types';
-import { buildWallGeometries } from '../walls';
+import { buildWallGeometries, WALL_SHEET_DEPTH, WALL_SKIRT } from '../walls';
 import { bayWidthsFor } from '../bays';
 import {
   BARGE_DROP,
@@ -10,23 +10,31 @@ import {
   BASE_TRIM_HEIGHT,
   baseTrimParts,
   cornerTrimParts,
+  DOWNPIPE_CORNER_CLEAR,
   DOWNPIPE_GAP,
   DOWNPIPE_INTO_GUTTER,
+  DOWNPIPE_PVC_COLOR,
   DOWNPIPE_PVC_DIAMETER,
   DOWNPIPE_STEEL_DEPTH,
   DOWNPIPE_STEEL_WIDTH,
   EAVE_GABLE,
   EAVE_SIDE,
+  FLASHING_THICK,
   endWallColumnParts,
   endWallColumnPositions,
+  COLUMN_FLANGE,
   FRAME_GAP,
   FRAME_LINE,
   FRAME_SECTION,
+  FRAME_Z_INSET,
   frameParts,
   rafterLines,
   gableEndParts,
   GUTTER_BACK_GAP,
+  GUTTER_BACK_HEIGHT,
+  GUTTER_FRONT_HEIGHT,
   GUTTER_HEIGHT,
+  GUTTER_THICK,
   GUTTER_WIDTH,
   gutterParts,
   hasEndWalls,
@@ -77,6 +85,24 @@ const door = (wall: Opening['wall'], offset: number, width: number): Opening => 
   hinge: 'left',
 });
 
+
+/**
+ * A part's extent along world x, y and z: its `size` turned by its `rotation` (three's `XYZ` order,
+ * `Rx · Ry · Rz`). A section member (a top-hat girt, the eave Cee) carries its size in its own frame.
+ */
+const worldSize = (part: { size?: number[]; rotation?: number[] }): [number, number, number] => {
+  const [w, h, d] = part.size ?? [0, 0, 0];
+  const [a, b, c] = part.rotation ?? [0, 0, 0];
+  const [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)];
+  const m = [
+    [cb * cc, -cb * sc, sb],
+    [ca * sc + sa * sb * cc, ca * cc - sa * sb * sc, -sa * cb],
+    [sa * sc - ca * sb * cc, sa * cc + ca * sb * sc, ca * cb],
+  ];
+  const row = (r: number[]) => Math.abs(r[0]!) * w + Math.abs(r[1]!) * h + Math.abs(r[2]!) * d;
+  return [row(m[0]!), row(m[1]!), row(m[2]!)];
+};
+
 describe('ridge', () => {
   it('gives a gable two slopes and a ridge cap', () => {
     const kinds = roofParts(shed(), roofGeometry(shed())).map((part) => part.kind);
@@ -120,133 +146,74 @@ describe('ridge', () => {
 });
 
 describe('barge flashing', () => {
-  /** Caps lie on the roof; legs are the face that hangs below it. */
-  const caps = <T extends { kind: string }>(parts: T[]): T[] =>
-    parts.filter((part) => !part.kind.includes('-leg-'));
-  const legs = <T extends { kind: string }>(parts: T[]): T[] =>
-    parts.filter((part) => part.kind.includes('-leg-'));
-
+  /*
+   * Since 2026-12-11 (client CAD, spec R17) each barge is one 100 × 100 × 1 angle — one leg on the roof,
+   * one hanging past its edge — drawn as an extruded `outline`. Its `size` is the section's box and its
+   * length: [leg, leg, run].
+   */
   it('runs four raking pieces on a gable, matching the bill', () => {
     // `docs/KNOWN-DEVIATIONS.md` row 58: four sloped pieces on a gable (`TopHatQuote.cs:1861`).
     const parts = bargeParts(shed(), roofGeometry(shed()));
-    expect(caps(parts)).toHaveLength(4);
-    for (const part of caps(parts)) {
+    expect(parts).toHaveLength(4);
+    for (const part of parts) {
       expect(part.kind.startsWith('barge-'), part.kind).toBe(true);
-      expect(part.size?.[2]).toBe(BARGE_FACE);
+      expect(part.outline?.length, part.kind).toBeGreaterThan(0);
+      expect(part.size?.[0]).toBeCloseTo(BARGE_FACE, 6);
+      expect(part.size?.[1]).toBeCloseTo(BARGE_DROP, 6);
       expect(part.color).toBe(shed().colors.barge);
     }
   });
 
-  it('hangs a face below every raking edge, so the roof edge is not a floating sheet', () => {
+  it('hangs a face at least 100 mm deep, so the roof edge is not a floating sheet', () => {
     // The brief asks for a visible face of at least 100 mm: the cap alone left a 40 mm sheet in air.
-    const parts = bargeParts(shed(), roofGeometry(shed()));
-    expect(legs(parts)).toHaveLength(4);
-    for (const leg of legs(parts)) {
-      expect(leg.size?.[1], leg.kind).toBe(BARGE_DROP);
-      expect(BARGE_DROP).toBeGreaterThanOrEqual(100);
-      expect(leg.color).toBe(shed().colors.barge);
-    }
+    expect(BARGE_DROP).toBeGreaterThanOrEqual(100);
+    expect(FLASHING_THICK).toBe(1);
   });
 
   it('runs two raking pieces plus one high-eave run on a skillion', () => {
     // Two raking ends (`SkillionBuildingQuote.cs:1414`) plus the high eave (`SubMaterial.cs:844-850`).
     const skillion = shed({ structureType: 'skillion' });
     const parts = bargeParts(skillion, roofGeometry(skillion));
-    expect(parts.filter((part) => part.kind.startsWith('barge-raking-leg-'))).toHaveLength(2);
-    expect(parts.filter((part) => part.kind.startsWith('barge-raking-') && !part.kind.includes('-leg-'))).toHaveLength(2);
+    expect(parts.filter((part) => part.kind.startsWith('barge-raking-'))).toHaveLength(2);
     expect(parts.filter((part) => part.kind === 'barge-high-eave')).toHaveLength(1);
-    expect(caps(parts)).toHaveLength(3);
+    expect(parts).toHaveLength(3);
   });
 
-  it('sits at the roof edge, not at the wall line', () => {
-    /*
-     * The sheet no longer runs out past the end wall: the raking edge is one flashing thickness out
-     * (`EAVE_GABLE`), and the barge starts a lap inside that so no two faces coincide.
-     */
+  it('sits just outside the roof edge, never on it', () => {
     const s = shed();
-    const parts = bargeParts(s, roofGeometry(s));
-    const zs = caps(parts).map((part) => part.position[2]);
-    expect(Math.min(...zs)).toBeGreaterThanOrEqual(-EAVE_GABLE);
-    expect(Math.max(...zs)).toBeLessThanOrEqual(s.length + EAVE_GABLE);
-    for (const leg of legs(parts)) {
-      // A leg laps `BARGE_LAP` into the end wall at its inner face and starts one inboard of the roof
-      // edge at its outer one, at whichever end it belongs to.
-      const z0 = leg.position[2] - (leg.size?.[2] ?? 0) / 2;
-      const z1 = leg.position[2] + (leg.size?.[2] ?? 0) / 2;
-      if (leg.kind.endsWith('-front')) {
-        expect(z0).toBeGreaterThanOrEqual(-EAVE_GABLE);
-        expect(z1).toBeLessThanOrEqual(1);
-      } else {
-        expect(z0).toBeGreaterThanOrEqual(s.length - 1);
-        expect(z1).toBeLessThanOrEqual(s.length + EAVE_GABLE);
-      }
+    for (const part of bargeParts(s, roofGeometry(s))) {
+      const z = part.position[2];
+      // The section's box centre is inboard of the hanging leg, which is outside the roof edge.
+      if (part.kind.endsWith('-front')) expect(z).toBeLessThan(BARGE_FACE);
+      else expect(z).toBeGreaterThan(s.length - BARGE_FACE);
     }
   });
 
-  it('stops short of the gutter rather than drawing through it', () => {
-    /*
-     * The gutter is a box now, so the check is an overlap rather than a distance to a barrel: no barge
-     * may share a volume with it. The cap stops 1 mm inside the gutter's outer face, the leg 1 mm short
-     * of its back face — a shared face flickers, which is why they are a millimetre apart.
-     */
+  it('stops at the gutter\'s outer face rather than drawing through it', () => {
+    // The low end of each run lands `BARGE_GUTTER_CLEAR` inside the gutter's outer face, never past it.
     const s = shed();
     const roof = roofGeometry(s);
-    const gutters = gutterParts(s, roof).filter((part) => part.kind.startsWith('gutter-'));
-    const boxes = gutters.map((gutter) => {
-      const [w, h, d] = gutter.size ?? [0, 0, 0];
-      const [gx, gy, gz] = gutter.position;
-      return { x0: gx - w / 2, x1: gx + w / 2, y0: gy - h / 2, y1: gy + h / 2, z0: gz - d / 2, z1: gz + d / 2 };
-    });
-    /*
-     * A barge is a long, thin, **sloped** box, so its axis-aligned bounding box covers half the roof
-     * and says nothing. What matters is its **low end** — the only place it can reach the gutter — so
-     * each part is reduced to the two corners of its low end and tested against the gutter's box.
-     */
-    const EPS = 0.5;
+    const outer = -(GUTTER_BACK_GAP + GUTTER_WIDTH);
     for (const part of bargeParts(s, roof)) {
-      const [len, height] = part.size ?? [0, 0, 0];
-      const [x, y] = part.position;
-      const a = part.rotation?.[2] ?? 0;
-      /*
-       * The four corners of the part's cross-section at each end. The downhill end is the one whose
-       * centre is lower; both its corners are what can reach the gutter.
-       */
-      const endCentres = [-1, 1].map((sign) => {
-        const lx = (sign * len) / 2;
-        return [x + lx * Math.cos(a), y + lx * Math.sin(a)] as const;
-      });
-      const lowEnd = endCentres[0][1] <= endCentres[1][1] ? endCentres[0] : endCentres[1];
-      const corners = [-1, 1].map((sign) => {
-        const ly = (sign * height) / 2;
-        return [lowEnd[0] - ly * Math.sin(a), lowEnd[1] + ly * Math.cos(a)] as const;
-      });
-      for (const box of boxes) {
-        for (const [cx, cy] of corners) {
-          const inside =
-            cx > box.x0 + EPS && cx < box.x1 - EPS && cy > box.y0 + EPS && cy < box.y1 - EPS;
-          expect(inside, `${part.kind} low end is inside the gutter`).toBe(false);
-        }
-      }
+      const half = ((part.size?.[2] ?? 0) / 2) * Math.cos(roof.slopeAngle);
+      const low = part.kind.includes('-left-') ? part.position[0] - half : s.span - (part.position[0] + half);
+      expect(low, part.kind).toBeGreaterThan(outer - BARGE_FACE);
+      expect(low, part.kind).toBeLessThan(0);
     }
   });
 
-  it('starts where the ridge cap stops, so the two never share a plane', () => {
+  it('runs up to the apex, where the ridge cap laps over it', () => {
     const s = shed();
     const roof = roofGeometry(s);
-    /** Both ends of a rotated box, as `x`. */
-    const ends = (part: { position: number[]; size?: number[]; rotation?: number[] }) => {
-      const [len] = part.size ?? [0, 0, 0];
-      const a = part.rotation?.[2] ?? 0;
-      const halfX = (len / 2) * Math.cos(a);
-      return [part.position[0] - halfX, part.position[0] + halfX];
-    };
-    // The left wing of the cap runs from the apex downhill to the left; its low end is its min x.
-    const leftCap = roofParts(s, roof).find((part) => part.kind === 'ridge-cap')!;
-    const capLow = Math.min(...ends(leftCap));
-    // The left barge's uphill end is its max x, and must land on the cap's low end.
     const leftBarge = bargeParts(s, roof).find((part) => part.kind === 'barge-left-front')!;
-    const bargeHigh = Math.max(...ends(leftBarge));
-    expect(bargeHigh).toBeCloseTo(capLow, 0);
+    // Half the run along the slope from its centre reaches the apex line (within the section's box).
+    const a = roof.slopeAngle;
+    const along = (leftBarge.size?.[2] ?? 0) / 2;
+    expect(Math.abs(leftBarge.position[0] + along * Math.cos(a) - s.span / 2)).toBeLessThan(BARGE_FACE);
+    // The cap is longer than the roof at each end, so it covers the barges' outer faces.
+    const cap = roofParts(s, roof).find((part) => part.kind === 'ridge-cap')!;
+    expect(cap.size?.[2]).toBeGreaterThan(roof.depth + 2 * FLASHING_THICK);
+    expect(cap.size?.[1]).toBe(FLASHING_THICK);
   });
 });
 
@@ -269,12 +236,15 @@ describe('base trim', () => {
     expect(BASE_TRIM_HEIGHT).toBeGreaterThanOrEqual(50);
     expect(BASE_TRIM_HEIGHT).toBeLessThanOrEqual(75);
     expect(part.size?.[1]).toBe(BASE_TRIM_HEIGHT);
-    // Its outer face is outside `z = 0`, and its back face inside it — a lap, not a gap.
-    const z = part.position[2];
+    // Its outer face is outside the sheet's outer face (`z = −WALL_SHEET_DEPTH`, the sheet stands
+    // outside the slab since 11/12), and its back face inside it — a lap, not a gap.
+    const z = part.position[2] + WALL_SHEET_DEPTH;
     const depth = part.size?.[2] ?? 0;
     expect(z - depth / 2).toBeLessThan(0);
     expect(z + depth / 2).toBeGreaterThan(0);
     expect(Math.abs(z - depth / 2)).toBeLessThanOrEqual(5);
+    // At the sheet's foot, `WALL_SKIRT` below the slab's top.
+    expect(part.position[1] - BASE_TRIM_HEIGHT / 2).toBeCloseTo(-WALL_SKIRT, 6);
   });
 
   it('is cut at every door that reaches the floor, and only there', () => {
@@ -415,9 +385,11 @@ describe('base trim', () => {
 });
 
 describe('corner trim', () => {
-  it('puts two legs on each of the four corners of a closed shed', () => {
+  it('puts one angle on each of the four corners of a closed shed', () => {
+    // Since 2026-12-11 (client CAD) a corner is one folded 100 × 100 × 1 angle, not two flat legs.
     const parts = cornerTrimParts(shed());
-    expect(parts).toHaveLength(8);
+    expect(parts).toHaveLength(4);
+    for (const part of parts) expect(part.outline?.length, part.kind).toBeGreaterThan(0);
     const corners = new Set(parts.map((part) => part.kind.replace(/-[xz]$/, '')));
     expect(corners.size).toBe(4);
   });
@@ -439,12 +411,13 @@ describe('corner trim', () => {
     expect([...corners].every((kind) => kind.includes('back'))).toBe(true);
   });
 
-  it('runs from the floor to the eave, in the trim colour', () => {
+  it("runs from the sheet's foot to the eave, in the trim colour", () => {
     const s = shed();
     for (const part of cornerTrimParts(s)) {
       expect(part.color).toBe(s.colors.barge);
-      expect(part.position[1] - (part.size?.[1] ?? 0) / 2).toBeCloseTo(0, 0);
-      expect(part.position[1] + (part.size?.[1] ?? 0) / 2).toBeCloseTo(s.height, 0);
+      // A vertical member: its run is size[2], along world y. The sheet laps 50 below the slab's top.
+      expect(part.position[1] - (part.size?.[2] ?? 0) / 2).toBeCloseTo(-WALL_SKIRT, 0);
+      expect(part.position[1] + (part.size?.[2] ?? 0) / 2).toBeCloseTo(s.height, 0);
     }
   });
 });
@@ -496,21 +469,31 @@ describe('gable ends', () => {
 
 describe('gutters', () => {
   const guttersOf = <T extends { kind: string }>(parts: T[]): T[] =>
-    parts.filter((part) => part.kind.startsWith('gutter-'));
+    parts.filter((part) => /^gutter-(left|right)$/.test(part.kind));
   const pipesOf = <T extends { kind: string }>(parts: T[]): T[] =>
     parts.filter((part) => part.kind.startsWith('downpipe-'));
 
-  it("draws the book's 115 Quad as a rectangular box under each eave", () => {
+  it("draws the client's 150 channel (front 150, back 100, 1 mm) under each eave, closed at both ends", () => {
     const s = shed();
-    const gutters = guttersOf(gutterParts(s, roofGeometry(s)));
+    const parts = gutterParts(s, roofGeometry(s));
+    const gutters = guttersOf(parts);
     expect(gutters).toHaveLength(2);
+    expect(GUTTER_WIDTH).toBe(150);
+    expect(GUTTER_FRONT_HEIGHT).toBe(150);
+    expect(GUTTER_BACK_HEIGHT).toBe(100);
+    expect(GUTTER_THICK).toBe(1);
+    // Two stop ends per side, each one sheet thick.
+    const caps = parts.filter((part) => part.kind.startsWith('gutter-end-'));
+    expect(caps).toHaveLength(4);
+    for (const cap of caps) expect(cap.size?.[2]).toBeCloseTo(GUTTER_THICK, 6);
     for (const gutter of gutters) {
-      expect(gutter.shape).toBe('box');
-      expect(gutter.size?.[0]).toBe(GUTTER_WIDTH);
-      expect(gutter.size?.[1]).toBe(GUTTER_HEIGHT);
-      // Its back face hugs the sheeting plane, 2 mm off it — never on it. "Back" is measured from the
-      // wall on that side, not from x = 0: the right gutter sits at x ≈ span + 59.5.
-      const face = gutter.position[0] < 0 ? 0 : s.span;
+      // An open channel (a folded plate's outline), not a solid box.
+      expect(gutter.outline?.length).toBe(8);
+      expect(gutter.size?.[0]).toBeCloseTo(GUTTER_WIDTH, 6);
+      expect(gutter.size?.[1]).toBeCloseTo(GUTTER_HEIGHT, 6);
+      // Its back face hugs the sheeting's outer face, 2 mm off it — never on it. That face is
+      // `WALL_SHEET_DEPTH` outside the wall line (the sheet stands outside the slab, 11/12).
+      const face = gutter.position[0] < 0 ? -WALL_SHEET_DEPTH : s.span + WALL_SHEET_DEPTH;
       const back = Math.abs(gutter.position[0] - face) - GUTTER_WIDTH / 2;
       expect(Math.abs(back - GUTTER_BACK_GAP)).toBeLessThanOrEqual(0.001);
       // It runs the roof's length, which ends at the barge's outer faces.
@@ -522,17 +505,20 @@ describe('gutters', () => {
     const s = shed();
     const roof = roofGeometry(s);
     const gutter = guttersOf(gutterParts(s, roof))[0]!;
-    const top = gutter.position[1] + GUTTER_HEIGHT / 2;
+    const bottom = gutter.position[1] - GUTTER_HEIGHT / 2;
+    const backTop = bottom + GUTTER_BACK_HEIGHT;
     /*
-     * The roof's underside at the gutter's outer face, less the 2 mm gap. Measured there because the
-     * roof slopes down towards the gutter, so that is the lowest point of the sheet above it.
+     * The roof's underside over the back face's outer skin, less the 2 mm gap. Measured there because
+     * the roof slopes down away from the wall, so that is the lower edge of the back face.
      */
     const pitch = (s.roofPitchDeg * Math.PI) / 180;
-    const outer = GUTTER_BACK_GAP + GUTTER_WIDTH;
-    const roofUnderside =
-      s.height - Math.tan(pitch) * outer - 40 / (2 * Math.cos(pitch));
-    expect(top).toBeCloseTo(roofUnderside - 2, 3);
-    expect(top).toBeGreaterThan(roofUnderside - 10);
+    const back = WALL_SHEET_DEPTH + GUTTER_BACK_GAP + GUTTER_THICK;
+    const roofUnderside = s.height - Math.tan(pitch) * back - 40 / (2 * Math.cos(pitch));
+    expect(backTop).toBeCloseTo(roofUnderside - 2, 3);
+    // The roof's edge falls inside the channel, below the outer face's top: the water lands in it.
+    const edgeUnderside = s.height - Math.tan(pitch) * EAVE_SIDE - 40 / (2 * Math.cos(pitch));
+    expect(edgeUnderside).toBeGreaterThan(bottom);
+    expect(edgeUnderside).toBeLessThan(bottom + GUTTER_FRONT_HEIGHT);
   });
 
   it('drops a straight pipe at each end of each side, with no elbow and no shoe', () => {
@@ -560,8 +546,8 @@ describe('gutters', () => {
       expect(top).toBeGreaterThanOrEqual(gutterBottom + DOWNPIPE_INTO_GUTTER);
       // Back face `DOWNPIPE_GAP` off the sheeting, centre inside the gutter's width.
       const [x] = pipe.position;
-      const face = pipe.kind.includes('-left-') ? 0 : s.span;
-      const half = pipe.radius ?? (pipe.size?.[0] ?? 0) / 2;
+      const face = pipe.kind.includes('-left-') ? -WALL_SHEET_DEPTH : s.span + WALL_SHEET_DEPTH;
+      const half = pipe.radius ?? (pipe.size?.[0] ?? 0) / 2; // x is the depth out from the wall
       const gap = Math.abs(x - face) - half;
       expect(Math.abs(gap - DOWNPIPE_GAP), pipe.kind).toBeLessThanOrEqual(0.001);
       expect(Math.abs(x - face)).toBeGreaterThan(GUTTER_BACK_GAP);
@@ -569,22 +555,40 @@ describe('gutters', () => {
     }
   });
 
-  it("draws a steel pipe as the book's 100x75 box when the quote chose steel", () => {
+  it("draws a steel pipe as the book's 100x75 box, its 100 face flat on the wall, in the downpipe colour", () => {
     const steel = shed({ downpipeType: 'STEEL' });
     const pipes = pipesOf(gutterParts(steel, roofGeometry(steel)));
     expect(pipes).toHaveLength(4);
     for (const pipe of pipes) {
       expect(pipe.shape).toBe('box');
-      expect(pipe.size?.[0]).toBe(DOWNPIPE_STEEL_WIDTH);
-      expect(pipe.size?.[2]).toBe(DOWNPIPE_STEEL_DEPTH);
+      // x is out from the wall, z along it.
+      expect(pipe.size?.[0]).toBe(DOWNPIPE_STEEL_DEPTH);
+      expect(pipe.size?.[2]).toBe(DOWNPIPE_STEEL_WIDTH);
+      expect(pipe.color).toBe(steel.colors.downpipe);
     }
   });
 
-  it("draws PVC as the book's 90 mm round pipe by default", () => {
-    const pipes = pipesOf(gutterParts(shed(), roofGeometry(shed())));
+  it('draws PVC as a white Ø100 round pipe by default, whatever downpipe colour was picked', () => {
+    const s = shed({ colors: { ...shed().colors, downpipe: '#123456' } });
+    const pipes = pipesOf(gutterParts(s, roofGeometry(s)));
     for (const pipe of pipes) {
       expect(pipe.shape).toBe('cylinder');
       expect((pipe.radius ?? 0) * 2).toBe(DOWNPIPE_PVC_DIAMETER);
+      expect(DOWNPIPE_PVC_DIAMETER).toBe(100);
+      expect(pipe.color).toBe(DOWNPIPE_PVC_COLOR);
+    }
+  });
+
+  it("stands each pipe with its near edge 100 from the end wall's outer face, for PVC and steel alike", () => {
+    for (const downpipeType of ['', 'STEEL']) {
+      const s = shed({ downpipeType });
+      for (const pipe of pipesOf(gutterParts(s, roofGeometry(s)))) {
+        const z = pipe.position[2];
+        const halfAlong = pipe.radius ?? (pipe.size?.[2] ?? 0) / 2;
+        // The end wall's sheet stands `WALL_SHEET_DEPTH` outside the wall line.
+        const nearEdge = Math.min(z - halfAlong, s.length - (z + halfAlong)) + WALL_SHEET_DEPTH;
+        expect(nearEdge, pipe.kind).toBeCloseTo(DOWNPIPE_CORNER_CLEAR, 6);
+      }
     }
   });
 
@@ -594,8 +598,8 @@ describe('gutters', () => {
     expect(pipesOf(parts)).toHaveLength(4);
     for (const pipe of pipesOf(parts)) {
       const [x] = pipe.position;
-      // The outermost solid is the column: its outside face is WALL_DEPTH in from the wall line.
-      const columnFace = pipe.kind.includes('-left-') ? 50 : carport.span - 50;
+      // A carport has no sheet: the pipe is fixed off the wall line, the girts' outer face.
+      const columnFace = pipe.kind.includes('-left-') ? 0 : carport.span;
       const gap = Math.abs(x - columnFace) - (pipe.radius ?? 0);
       expect(Math.abs(gap - DOWNPIPE_GAP), pipe.kind).toBeLessThanOrEqual(0.001);
     }
@@ -663,7 +667,7 @@ describe('frame', () => {
     ].filter((part) => part.shape === 'box' && inWallPlane.has(part.kind));
 
     for (const part of steel) {
-      const [width, , depth] = part.size ?? [0, 0, 0];
+      const [width, , depth] = worldSize(part);
       const [x, , z] = part.position;
       const nearX = x - width / 2;
       const farX = x + width / 2;
@@ -758,7 +762,10 @@ describe('frame', () => {
       const left = column.position[0] < s.span / 2;
       const outerX = left ? FRAME_LINE : s.span - FRAME_LINE;
       const rafter = rafters.find(
-        (r) => r.kind === (left ? 'rafter-left' : 'rafter-right') && r.position[2] === column.position[2],
+        // The web stands half a flange off the frame's line (spec R3), so match by the nearest rafter.
+        (r) =>
+          r.kind === (left ? 'rafter-left' : 'rafter-right') &&
+          Math.abs(r.position[2] - column.position[2]) <= COLUMN_FLANGE / 2,
       );
       expect(rafter, 'rafter over column').toBeDefined();
       const rafterLow = Math.min(...world(rafter!).filter(([x]) => near(x, outerX)).map(([, y]) => y));
@@ -776,8 +783,9 @@ describe('frame', () => {
   it('draws two purlin runs per row on a gable: one on each slope', () => {
     const s = shed();
     const parts = purlinAndGirtParts(s, { purlinRows: 4, purlinSpanMm: 900, girtRows: 3, girtSpanMm: 1200 });
-    // Four rows, the top one shared at the ridge: 2 + 2 + 2 + 1 runs.
-    expect(parts.filter((part) => part.kind === 'purlin')).toHaveLength(7);
+    // Four rows, the top one shared at the ridge, the eave row now the eave Cee (R16): 2 + 2 + 1 runs.
+    expect(parts.filter((part) => part.kind === 'purlin')).toHaveLength(5);
+    expect(parts.filter((part) => part.kind.startsWith('eave-cee-'))).toHaveLength(2);
   });
 
   it('keeps the purlins under the roof plane and stepping up with the pitch', () => {
@@ -806,23 +814,23 @@ describe('frame', () => {
       girtSpanMm: 1200,
     });
     expect(parts.filter((part) => part.kind === 'girt-side')).toHaveLength(4);
-    expect(parts.filter((part) => part.kind === 'girt-end')).toHaveLength(4);
+    // The end wall's top row, at eave height, is left to the gable's own girts (spec Q2).
+    expect(parts.filter((part) => part.kind === 'girt-end')).toHaveLength(2);
   });
 });
 
 describe('frame line — the 100 mm gap', () => {
   const s = shed();
 
-  it('sets every column back 100 mm from the cladding\'s inner face', () => {
-    // `FRAME_GAP` is measured from the sheet's **inner** face (`WALL_DEPTH`), not the outer one.
+  it('sets every column back 100 mm from the slab edge', () => {
+    // `FRAME_GAP` is measured from the wall line — the slab's edge, the sheet's inner face (11/12).
     const columns = frameParts(s, roofGeometry(s)).filter((part) => part.kind === 'column');
     expect(columns.length).toBeGreaterThan(0);
     for (const column of columns) {
       const [x, , z] = column.position;
       const half = (column.size?.[0] ?? 0) / 2;
       const halfZ = (column.size?.[2] ?? 0) / 2;
-      // The gap from the cladding's inner face (x/z = 50) to the column's outer face must be 100.
-      // The column's outer face sits on the frame line, `FRAME_LINE` from the wall's outer face.
+      // The gap from the slab's edge (x/z = 0) to the column's outer face must be 100.
       const sideGap = Math.min(
         Math.abs((x - half) - FRAME_LINE),
         Math.abs(s.span - (x + half) - FRAME_LINE),
@@ -833,7 +841,7 @@ describe('frame line — the 100 mm gap', () => {
       );
       expect(Math.min(sideGap, endGap), `column at ${x},${z}`).toBeLessThanOrEqual(1);
       expect(FRAME_GAP).toBe(100);
-      expect(FRAME_LINE).toBe(150);
+      expect(FRAME_LINE).toBe(100);
     }
   });
 
@@ -869,16 +877,10 @@ describe('knee brace and gusset', () => {
     expect(parts.filter((part) => part.kind.startsWith('gusset-'))).toHaveLength(0);
   });
 
-  it('draws two triangular brackets and no strap when it has none', () => {
+  it('draws neither a strap nor a bracket when it has none (spec R15)', () => {
     const parts = frameParts(s, roofGeometry(s), { kneeBrace: false });
     expect(parts.filter((part) => part.kind === 'knee-brace')).toHaveLength(0);
-    const gussets = parts.filter((part) => part.kind.startsWith('gusset-'));
-    expect(gussets).toHaveLength((bayWidthsFor(s).length + 1) * 2);
-    for (const gusset of gussets) {
-      expect(gusset.triangle?.rightAngle).toBe(true);
-      expect(gusset.triangle?.base).toBe(300);
-      expect(gusset.triangle?.corner === 'tr' || gusset.triangle?.corner === 'tl').toBe(true);
-    }
+    expect(parts.filter((part) => part.kind.startsWith('gusset-'))).toHaveLength(0);
   });
 
   it('assumes braces when the caller says nothing, as the BOM does', () => {
@@ -902,7 +904,7 @@ describe('knee brace and gusset', () => {
    * 06/12: on a gable end the end frame's strap ran across a roller door standing near the corner
    * column. That frame gets the bracket instead, on that side only; the BOM is unchanged.
    */
-  it('swaps the strap for a bracket where it would cross a gable-end door', () => {
+  it('leaves the strap out where it would cross a gable-end door, with no bracket in its place', () => {
     const roller = (wall: Opening['wall'], offset: number): Opening => ({
       ...door(wall, offset, 2400),
       type: 'roller_door',
@@ -921,10 +923,10 @@ describe('knee brace and gusset', () => {
     // Front door against the left corner, back door against its own left corner (the model right).
     const front = count([roller('front', 200)]);
     expect(front.braces).toBe(frames * 2 - 1);
-    expect(front.gussets).toHaveLength(1);
+    expect(front.gussets).toHaveLength(0);
     const back = count([roller('back', 200)]);
     expect(back.braces).toBe(frames * 2 - 1);
-    expect(back.gussets).toHaveLength(1);
+    expect(back.gussets).toHaveLength(0);
     // A centred door clears both straps.
     const centred = count([roller('front', (s.span - 2400) / 2)]);
     expect(centred.braces).toBe(frames * 2);
@@ -934,13 +936,19 @@ describe('knee brace and gusset', () => {
 });
 
 describe('end-wall columns (mullions)', () => {
+  /** A C column's webs: one part per column, the plate the flanges hang from. */
+  const webs = <T extends { kind: string }>(parts: T[]): T[] =>
+    parts.filter((part) => !part.kind.includes('-flange-'));
+
   it('places them where the BOM count says', () => {
     const s = shed({ span: 9000, length: 6000 });
     // `infillPositions`: step = (span − 2 × decrement) / (count + 1), measured in from each corner.
     const mullions = endWallColumnPositions(s, { count: 2, decrement: 100 });
     expect(mullions).toEqual([3033, 5967]);
-    const parts = endWallColumnParts(s, mullions);
-    // Two ends, two columns each.
+    const all = endWallColumnParts(s, mullions);
+    // Two ends, two columns each, each a C of three plates (spec R3).
+    expect(all).toHaveLength(12);
+    const parts = webs(all);
     expect(parts).toHaveLength(4);
     for (const part of parts) {
       expect(part.kind.startsWith('infill-column-')).toBe(true);
@@ -978,7 +986,7 @@ describe('end-wall columns (mullions)', () => {
       bays: 2,
       openings: [{ ...door('front', 1500, 3000), type: 'roller_door', height: 2100 }],
     });
-    const parts = endWallColumnParts(s, [3000, 6000]);
+    const parts = webs(endWallColumnParts(s, [3000, 6000]));
     const front = parts.filter((part) => part.kind.includes('-front-'));
     const back = parts.filter((part) => part.kind.includes('-back-'));
     const middle = front.find((part) => part.kind.startsWith('infill-column-front-3000'));
@@ -1002,7 +1010,7 @@ describe('end-wall columns (mullions)', () => {
       bays: 2,
       openings: [{ ...door('front', 3000, 3000), type: 'roller_door', height: 2100 }],
     });
-    const front = endWallColumnParts(s, [3000, 6000]).filter((part) => part.kind.includes('-front-'));
+    const front = webs(endWallColumnParts(s, [3000, 6000])).filter((part) => part.kind.includes('-front-'));
     expect(front).toHaveLength(2);
     for (const part of front) expect(bottomOf(part)).toBeCloseTo(0, 6);
   });
@@ -1020,7 +1028,7 @@ describe('end-wall columns (mullions)', () => {
       bays: 2,
       openings: [{ ...door('back', 1500, 3000), type: 'roller_door', height: 2100 }],
     });
-    const parts = endWallColumnParts(s, [6000]);
+    const parts = webs(endWallColumnParts(s, [6000]));
     const back = parts.filter((part) => part.kind.includes('-back-'));
     const front = parts.filter((part) => part.kind.includes('-front-'));
     expect(back).toHaveLength(1);
@@ -1037,7 +1045,7 @@ describe('end-wall columns (mullions)', () => {
       bays: 2,
       openings: [{ ...door('front', 2550, 900), type: 'window', sill: 900, height: 900 }],
     });
-    const front = endWallColumnParts(s, [3000]).filter((part) => part.kind.includes('-front-'));
+    const front = webs(endWallColumnParts(s, [3000])).filter((part) => part.kind.includes('-front-'));
     expect(front).toHaveLength(2);
     const below = front.find((part) => part.kind.endsWith('-below'))!;
     const above = front.find((part) => part.kind.endsWith('-above'))!;
@@ -1056,7 +1064,14 @@ describe('end-wall columns (mullions)', () => {
   it('rises to the raking roof line, shortest at the corners', () => {
     const s = shed({ span: 9000, height: 3000 });
     const parts = endWallColumnParts(s, [3000, 6000]);
-    const heights = parts.map((part) => part.size?.[1] ?? 0);
+    // A column's height is its tallest plate: the C's web stands to one side of its line (spec R3).
+    const heights = [3000, 6000].map((x) =>
+      Math.max(
+        ...parts
+          .filter((part) => part.kind.startsWith(`infill-column-front-${x}`))
+          .map((part) => part.size?.[1] ?? 0),
+      ),
+    );
     // Both columns are symmetric about the ridge, so their heights agree with each other.
     expect(heights[0]).toBeCloseTo(heights[1] ?? 0, 0);
     // And they are taller than the wall where they stand, because the roof rises towards the ridge.
@@ -1072,8 +1087,9 @@ describe('structureParts', () => {
       kneeBrace: false,
       infill: { count: 2, decrement: 100 },
     }).map((part) => part.kind);
-    expect(mullions.filter((kind) => kind.startsWith('infill-column-')).length).toBe(4);
-    expect(mullions.some((kind) => kind.startsWith('gusset-'))).toBe(true);
+    // Four columns of three plates each (spec R3); no bracket in place of the brace (R15).
+    expect(mullions.filter((kind) => kind.startsWith('infill-column-')).length).toBe(12);
+    expect(mullions.some((kind) => kind.startsWith('gusset-'))).toBe(false);
     expect(mullions).not.toContain('knee-brace');
   });
 
@@ -1093,7 +1109,7 @@ describe('structureParts', () => {
     expect(kinds).toContain('gable-end-front');
     expect(kinds).toContain('column');
     expect(kinds).toContain('slab');
-    expect(kinds).toContain('corner-trim-left-front-x');
+    expect(kinds).toContain('corner-trim-left-front');
     // The base flashing is switched off (2026-11-30), so it is not expected here either.
     expect(kinds).not.toContain('base-trim-front');
   });
@@ -1106,9 +1122,11 @@ describe('structureParts', () => {
     const reach = (roof.slope / 2) * Math.cos(roof.slopeAngle);
     expect(roof.leftX - reach).toBeCloseTo(-EAVE_SIDE, 6);
     expect(roof.rightX + reach).toBeCloseTo(s.span + EAVE_SIDE, 6);
-    // The eave is inside the gutter's outer face, so the water falls in the gutter.
-    expect(EAVE_SIDE).toBeLessThan(GUTTER_BACK_GAP + GUTTER_WIDTH);
-    expect(EAVE_SIDE).toBeGreaterThan(GUTTER_BACK_GAP + GUTTER_WIDTH - 20);
+    // 50 past the sheet's outer face (client CAD), which is itself 50 outside the wall line: over
+    // the channel, between its back and outer faces.
+    expect(EAVE_SIDE).toBe(WALL_SHEET_DEPTH + 50);
+    expect(EAVE_SIDE - WALL_SHEET_DEPTH).toBeGreaterThan(GUTTER_BACK_GAP + GUTTER_THICK);
+    expect(EAVE_SIDE - WALL_SHEET_DEPTH).toBeLessThan(GUTTER_BACK_GAP + GUTTER_WIDTH);
   });
 
   it('ends the roof at the barge at each gable, so nothing hangs over the end wall', () => {
@@ -1138,8 +1156,14 @@ describe('structureParts', () => {
   it('lays the wind bracing on the frame: gable X under the rafter, roof X under the purlins', () => {
     // Both ends of a strap, from three's `XYZ` Euler: the bar's x axis is (cosβ, sinα·sinβ, −cosα·sinβ).
     const ends = (part: StructurePart): [number, number, number][] => {
-      const [alpha, beta] = part.rotation ?? [0, 0, 0];
-      const d = [Math.cos(beta), Math.sin(alpha) * Math.sin(beta), -Math.cos(alpha) * Math.sin(beta)];
+      // Local x through three's `XYZ` (Rx · Ry · Rz): the first column of that matrix. A strap lying in
+      // its plane carries a γ as well (`braceBar` with a normal).
+      const [alpha, beta, gamma] = part.rotation ?? [0, 0, 0];
+      const d = [
+        Math.cos(beta) * Math.cos(gamma),
+        Math.cos(alpha) * Math.sin(gamma) + Math.sin(alpha) * Math.sin(beta) * Math.cos(gamma),
+        Math.sin(alpha) * Math.sin(gamma) - Math.cos(alpha) * Math.sin(beta) * Math.cos(gamma),
+      ];
       const half = (part.size?.[0] ?? 0) / 2;
       return [-1, 1].map((sign) => part.position.map((v, k) => v + sign * half * d[k]!) as [number, number, number]);
     };
@@ -1183,13 +1207,15 @@ describe('structureParts', () => {
 
       for (const part of roofStraps) {
         for (const [x, y, z] of ends(part)) {
-          expect(Math.abs(y - (purlin(x) - 15)), part.kind).toBeLessThan(0.5);
+          // A 1 mm strap, its centre half its thickness plus a 1 mm gap under the purlins (spec R19).
+          expect(Math.abs(y - (purlin(x) - 1.5)), part.kind).toBeLessThan(0.5);
           expect(y, part.kind).toBeLessThanOrEqual(rafter.top(x));
           expect(y, part.kind).toBeGreaterThan(rafter.underside(x));
           expect(x, part.kind).toBeGreaterThanOrEqual(FRAME_LINE - 0.5);
           expect(x, part.kind).toBeLessThanOrEqual(s.span - FRAME_LINE + 0.5);
-          expect(z, part.kind).toBeGreaterThanOrEqual(FRAME_LINE + FRAME_SECTION - 0.5);
-          expect(z, part.kind).toBeLessThanOrEqual(s.length - FRAME_LINE - FRAME_SECTION + 0.5);
+          // Clear of the end portal's C flange (spec R3).
+          expect(z, part.kind).toBeGreaterThanOrEqual(FRAME_Z_INSET + COLUMN_FLANGE / 2 - 0.5);
+          expect(z, part.kind).toBeLessThanOrEqual(s.length - FRAME_Z_INSET - COLUMN_FLANGE / 2 + 0.5);
         }
       }
     }
@@ -1205,7 +1231,7 @@ describe('structureParts', () => {
 
     // (a) On the rafter, under the sheet.
     const purlins = parts.filter((p) => p.kind === 'purlin');
-    expect(purlins.length).toBe(7);
+    expect(purlins.length).toBe(5);
     for (const p of purlins) {
       const [x, y] = p.position;
       const half = (p.size?.[1] ?? 0) / 2;
@@ -1220,7 +1246,7 @@ describe('structureParts', () => {
     for (const g of girts) {
       expect(g.position[1]).toBeGreaterThanOrEqual(300);
       for (const c of columns) {
-        const gap = Math.abs(g.position[0] - c.position[0]) - ((g.size?.[0] ?? 0) + (c.size?.[0] ?? 0)) / 2;
+        const gap = Math.abs(g.position[0] - c.position[0]) - (worldSize(g)[0] + (c.size?.[0] ?? 0)) / 2;
         expect(gap).toBeGreaterThanOrEqual(-0.5);
       }
     }
@@ -1233,13 +1259,13 @@ describe('structureParts', () => {
     expect(endRods.length).toBeGreaterThan(0);
     for (const rod of sideRods) {
       for (const g of girts) {
-        const gap = Math.abs(rod.position[0] - g.position[0]) - ((g.size?.[0] ?? 0) + (rod.size?.[1] ?? 0)) / 2;
+        const gap = Math.abs(rod.position[0] - g.position[0]) - (worldSize(g)[0] + (rod.size?.[1] ?? 0)) / 2;
         expect(gap, rod.kind).toBeGreaterThan(0);
       }
     }
     for (const rod of endRods) {
       for (const g of endGirts) {
-        const gap = Math.abs(rod.position[2] - g.position[2]) - ((g.size?.[2] ?? 0) + (rod.size?.[1] ?? 0)) / 2;
+        const gap = Math.abs(rod.position[2] - g.position[2]) - (worldSize(g)[2] + (rod.size?.[1] ?? 0)) / 2;
         expect(gap, rod.kind).toBeGreaterThan(0);
       }
     }

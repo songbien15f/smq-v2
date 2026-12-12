@@ -19,6 +19,18 @@ import type { ShedConfig, WallSide, DimensionedShed } from './types';
 import { resolveOpeningPlacement, wallLength } from './placement';
 import { skillionRiseMm } from './roof';
 
+/**
+ * Wall sheeting depth as drawn, mm: the sheet occupies wall-local `z ∈ [0, WALL_SHEET_DEPTH]`, with
+ * local `z = 0` its outer face.
+ */
+export const WALL_SHEET_DEPTH = 50;
+/**
+ * How far the wall sheeting runs **below** the slab's top face, mm (client CAD, spec R3): the sheet
+ * stands outside the slab and laps down over its edge. Drawing only — `height` and every hole's `sill`
+ * stay measured from the slab's top, as the 2-D elevations read them.
+ */
+export const WALL_SKIRT = 50;
+
 /** A rectangular hole cut into a wall, in wall-local millimetres. */
 export interface WallHole {
   /** Offset from the wall's left corner (as seen from outside), mm. */
@@ -50,6 +62,10 @@ const SIDES: WallSide[] = ['front', 'back', 'left', 'right'];
 /**
  * Where each wall's origin sits on the shed footprint, and how it faces inward.
  *
+ * **The sheeting stands outside the footprint** (client CAD, spec R1–R3): `span × length` is the slab,
+ * whose edge is the girts' outer face, and the sheet lies over that edge — its inner face on the slab's
+ * edge, its outer face `WALL_SHEET_DEPTH` further out. So each origin is pushed that far outward.
+ *
  * The 3D layer builds each wall as a shape spanning local `x ∈ [0, width]` with
  * every hole at local `x = u`, so the origin must be the corner that `u` is
  * measured from — the wall's left corner *as seen from outside*. Because
@@ -63,16 +79,17 @@ function wallTransform(
   side: WallSide,
 ): { position: [number, number, number]; rotationY: number } {
   const { span, length } = shed;
+  const out = WALL_SHEET_DEPTH;
   switch (side) {
     case 'back':
-      return { position: [span, 0, length], rotationY: Math.PI };
+      return { position: [span, 0, length + out], rotationY: Math.PI };
     case 'left':
-      return { position: [0, 0, length], rotationY: Math.PI / 2 };
+      return { position: [-out, 0, length], rotationY: Math.PI / 2 };
     case 'right':
-      return { position: [span, 0, 0], rotationY: -Math.PI / 2 };
+      return { position: [span + out, 0, 0], rotationY: -Math.PI / 2 };
     case 'front':
     default:
-      return { position: [0, 0, 0], rotationY: 0 };
+      return { position: [0, 0, -out], rotationY: 0 };
   }
 }
 

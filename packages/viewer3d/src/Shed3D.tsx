@@ -28,8 +28,15 @@
 
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import type { ShedConfig, Opening, OptionKind, DimensionedShed, FrameRowLayout } from '@sq/core/domain';
-import { buildWallGeometries, sheetRibProfile, type WallGeometry, type WallSide } from '@sq/core/domain';
+import type { ShedConfig, Opening, OptionKind, DimensionedShed, FrameRowLayout, StructurePart } from '@sq/core/domain';
+import {
+  buildWallGeometries,
+  sheetRibProfile,
+  WALL_SHEET_DEPTH,
+  WALL_SKIRT,
+  type WallGeometry,
+  type WallSide,
+} from '@sq/core/domain';
 import {
   openingParts,
   structureParts,
@@ -41,8 +48,8 @@ import { useRoofSheetingTexture, useSheetingTexture } from './useSheetingTexture
 import { ribGeometry } from './ribGeometry';
 import { ribSection, type RibAxis, type RibSection } from './ribSection';
 
-/** Wall thickness, mm. */
-const WALL_DEPTH = 50;
+/** Wall thickness, mm: the domain's, so the sheet and every part measured off it agree. */
+const WALL_DEPTH = WALL_SHEET_DEPTH;
 /** Millimetres per metre; the scene is built in mm and scaled by this. */
 const MM_TO_M = 0.001;
 /** Thickness of the pane a skylight is drawn with, mm. */
@@ -190,23 +197,58 @@ export function buildOptionMeshes(shed: DimensionedShed): OptionMesh[] {
  * clockwise, i.e. opposite the outline, which is what makes ExtrudeGeometry cut
  * it out rather than ignore it.
  */
-export function buildWallShape(wall: WallGeometry): THREE.Shape {
+export function buildWallShape(wall: WallGeometry, sheet: WallSheet = PLAIN_SHEET): THREE.Shape {
+  const { outline, holes } = sheetOutline(wall, sheet);
   const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.lineTo(wall.width, 0);
-  shape.lineTo(wall.width, wall.height);
-  shape.lineTo(0, wall.height);
-  shape.lineTo(0, 0); // outline: counter-clockwise
-  for (const h of wall.holes) {
+  const [first, ...rest] = outline;
+  shape.moveTo(first![0], first![1]);
+  for (const [x, y] of rest) shape.lineTo(x, y);
+  shape.lineTo(first![0], first![1]); // outline: counter-clockwise
+  for (const h of holes) {
     const path = new THREE.Path();
-    path.moveTo(h.u, h.sill);
-    path.lineTo(h.u, h.sill + h.height); // hole: clockwise (opposite the
-    path.lineTo(h.u + h.width, h.sill + h.height); // outline) — required for
-    path.lineTo(h.u + h.width, h.sill); // ExtrudeGeometry to punch through
-    path.lineTo(h.u, h.sill);
+    path.moveTo(h.u, h.v);
+    path.lineTo(h.u, h.v + h.h); // hole: clockwise (opposite the
+    path.lineTo(h.u + h.w, h.v + h.h); // outline) — required for
+    path.lineTo(h.u + h.w, h.v); // ExtrudeGeometry to punch through
+    path.lineTo(h.u, h.v);
     shape.holes.push(path);
   }
   return shape;
+}
+
+/**
+ * How a wall's sheet is drawn past the rectangle the domain hands over, mm.
+ *
+ * - `skirt`: how far it runs below the slab's top (client CAD 11/12: the sheet laps over the slab's edge).
+ * - `extend`: how far it runs past each end along `u`. An **end** wall runs one sheet depth past each
+ *   corner, so it covers the side walls' ends and the corner is closed — the side walls stand outside
+ *   the slab too, so without it a 50 × 50 notch would be open at every corner.
+ */
+export interface WallSheet {
+  skirt: number;
+  extend: number;
+}
+const PLAIN_SHEET: WallSheet = { skirt: 0, extend: 0 };
+
+/** The sheet's outline and holes for a wall, in wall-local mm; a hole at the floor runs down through the skirt. */
+function sheetOutline(wall: WallGeometry, { skirt, extend }: WallSheet) {
+  const outline: Array<[number, number]> = [
+    [-extend, -skirt],
+    [wall.width + extend, -skirt],
+    [wall.width + extend, wall.height],
+    [-extend, wall.height],
+  ];
+  const holes = wall.holes.map((hole) => {
+    const floor = hole.sill <= 1;
+    const v = floor ? -skirt : hole.sill;
+    return { u: hole.u, v, w: hole.width, h: hole.sill + hole.height - v };
+  });
+  return { outline, holes };
+}
+
+/** The Guest/editor sheet for a wall: skirt below the slab, end walls closing the corners. */
+function sheetFor(side: WallSide): WallSheet {
+  return { skirt: WALL_SKIRT, extend: side === 'front' || side === 'back' ? WALL_SHEET_DEPTH : 0 };
 }
 
 /**
@@ -226,12 +268,42 @@ export function buildWallShape(wall: WallGeometry): THREE.Shape {
  *
  * - `full` — the whole building, as a quote renders it.
  * - `no-roof` — the roof, barge and gutter lifted off; walls, door hardware and the frame stay.
+ * - `no-wall` — the walls lifted off (sheets, door hardware, gable ends, wall trim and the options that
+ *   are part of a wall); roof, gutter, frame and the other options stay.
+ * - `no-options` — the building without its added options (skylights, awnings, mezzanines, …).
  * - `frame` — the frame alone: no walls, no door hardware, no trim, no options, no roof.
  *
- * The frame keeps the slab, columns, rafters, knee braces and gussets, mullions, purlins, girts and
+ * The frame keeps the slab, columns, rafters, knee braces, mullions, purlins, girts and
  * wind bracing — everything that is structure. It is the view a builder reads a quote's frame from.
  */
-export type ViewMode = 'full' | 'no-roof' | 'frame';
+export type ViewMode = 'full' | 'no-roof' | 'no-wall' | 'no-options' | 'frame';
+
+/**
+ * Options that are part of a wall: with the walls lifted off (`no-wall`) they go too, or a dividing
+ * wall or a stable would stand alone where the building's own walls are missing.
+ */
+const WALL_OPTIONS: ReadonlySet<string> = new Set([
+  'horizontal_cladding',
+  'dividing_wall',
+  'gable_infill',
+  'stable',
+]);
+
+/** What each view mode draws (full plan table: `docs/plans/guest-3d-chi-tiet-cad.md` Task 1). */
+export function viewModeLayers(mode: ViewMode): { roof: boolean; walls: boolean; options: boolean } {
+  switch (mode) {
+    case 'full':
+      return { roof: true, walls: true, options: true };
+    case 'no-roof':
+      return { roof: false, walls: true, options: true };
+    case 'no-wall':
+      return { roof: true, walls: false, options: true };
+    case 'no-options':
+      return { roof: true, walls: true, options: false };
+    case 'frame':
+      return { roof: false, walls: false, options: false };
+  }
+}
 
 export function Shed3D({
   config,
@@ -290,6 +362,7 @@ export function Shed3D({
   );
   const ribbed = ribbedWalls === true;
   const ribSectionFor = useMemo(() => ribSection(config.wallProfile), [config.wallProfile]);
+  const roofRibSection = useMemo(() => ribSection(config.roofProfile), [config.roofProfile]);
   /** A Guest wall fully covered by horizontal cladding has horizontal ribs (and hides its option box). */
   const horizontalWall = (side: WallSide): boolean =>
     ribbed && config.options.some((option) => option.kind === 'horizontal_cladding' && option.wall === side);
@@ -301,8 +374,11 @@ export function Shed3D({
    * decides everything else and the roof when it is given.
    */
   const mode: ViewMode = viewMode ?? (showRoof ? 'full' : 'no-roof');
-  const drawRoof = mode === 'full';
-  const drawCladding = mode !== 'frame';
+  const layers = viewModeLayers(mode);
+  const drawRoof = layers.roof;
+  /** The walls: four sheets, door hardware, gable ends, base and corner trim. */
+  const drawCladding = layers.walls;
+  const drawOptions = layers.options;
 
   // Flattened to numbers, so an object with the same contents does not rebuild the scene.
   const purlinRows = frameRows?.purlinRows ?? 0;
@@ -367,7 +443,7 @@ export function Shed3D({
             ) : (
               <mesh castShadow receiveShadow>
                 <extrudeGeometry
-                  args={[buildWallShape(wall), { depth: WALL_DEPTH, bevelEnabled: false }]}
+                  args={[buildWallShape(wall, sheetFor(wall.side)), { depth: WALL_DEPTH, bevelEnabled: false }]}
                 />
                 <meshStandardMaterial
                   color={config.colors.wall}
@@ -417,7 +493,7 @@ export function Shed3D({
         roof texture — its ribs run along the slope — and every other sheeted part the wall's.
       */}
       {shell
-        .filter((part) => !(ribbed && part.kind.startsWith('gable-end-')))
+        .filter((part) => !(ribbed && (part.kind.startsWith('gable-end-') || isRoofSheet(part.kind))))
         .map((part, index) => (
           <AnyPart
             key={`${part.kind}-${index}`}
@@ -425,6 +501,13 @@ export function Shed3D({
             sheetTexture={part.kind.startsWith('roof-') ? roofTexture : wallTexture}
           />
         ))}
+
+      {/* In ribbed mode the roof sheet is folded too (spec R6): its ribs run up the slope. */}
+      {ribbed
+        ? shell
+            .filter((part) => isRoofSheet(part.kind))
+            .map((part) => <RibbedRoof key={part.kind} part={part} section={roofRibSection} />)
+        : null}
 
       {/* Gable ends are walls too: in ribbed mode they continue the wall's ribs to the peak. */}
       {drawCladding && ribbed
@@ -452,7 +535,8 @@ export function Shed3D({
       {/* Added objects. Drawn after the roof so a skylight reads as sitting on
           it rather than being hidden by it. They are cladding and fit-out, not frame, so Frame
           view leaves them out. */}
-      {drawCladding ? optionMeshes.map((option) => {
+      {drawOptions ? optionMeshes.map((option) => {
+        if (!drawCladding && WALL_OPTIONS.has(option.kind)) return null;
         // Guest horizontal cladding is the wall sheet itself when ribs are real; a box on top would
         // hide them and leave a plain panel across the wall.
         if (ribbed && option.kind === 'horizontal_cladding') return null;
@@ -524,19 +608,7 @@ function RibbedWall({
   axis: RibAxis;
   color: string;
 }) {
-  const holes = useMemo(
-    () => wall.holes.map((hole) => ({ u: hole.u, v: hole.sill, w: hole.width, h: hole.height })),
-    [wall],
-  );
-  const outline = useMemo<Array<[number, number]>>(
-    () => [
-      [0, 0],
-      [wall.width, 0],
-      [wall.width, wall.height],
-      [0, wall.height],
-    ],
-    [wall.width, wall.height],
-  );
+  const { outline, holes } = useMemo(() => sheetOutline(wall, sheetFor(wall.side)), [wall]);
   const geometry = useMemo(() => ribGeometry(outline, holes, section, axis), [outline, holes, section, axis]);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -544,6 +616,45 @@ function RibbedWall({
     <mesh geometry={geometry} castShadow receiveShadow>
       <meshStandardMaterial color={color} side={THREE.DoubleSide} {...RIBBED_WALL_MATERIAL} />
     </mesh>
+  );
+}
+
+/** The roof's sheet planes (`roofParts`): one per slope, or the skillion's single plane. */
+function isRoofSheet(kind: string): boolean {
+  return kind === 'roof-left' || kind === 'roof-right' || kind === 'roof-single';
+}
+
+/**
+ * A roof plane as folded sheet (spec R6), in place of the textured box `roofParts` describes.
+ *
+ * Drawn in the box's own frame — same position and rotation — so the sheet sits where the box did:
+ * local x up the slope, y square to it, z along the building. The rib section is laid out with `u` up
+ * the slope and `v` along the length, axis `'y'` so the profile varies along the length and every rib
+ * runs eave to ridge. A quarter turn about x maps the section's depth onto local −y, with the crest on
+ * the box's top face: whatever sits on the roof (skylights, ridge cap, barges) keeps its height.
+ */
+function RibbedRoof({ part, section }: { part: StructurePart; section: RibSection }) {
+  const [slope, thick, depth] = part.size ?? [0, 0, 0];
+  const geometry = useMemo(() => {
+    const outline: Array<[number, number]> = [
+      [0, 0],
+      [slope, 0],
+      [slope, depth],
+      [0, depth],
+    ];
+    const g = ribGeometry(outline, [], section, 'y');
+    g.rotateX(Math.PI / 2);
+    g.translate(-slope / 2, thick / 2, -depth / 2);
+    return g;
+  }, [slope, thick, depth, section]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  return (
+    <group position={part.position} rotation={part.rotation ?? [0, 0, 0]}>
+      <mesh geometry={geometry} castShadow receiveShadow>
+        <meshStandardMaterial color={part.color} side={THREE.DoubleSide} {...RIBBED_WALL_MATERIAL} />
+      </mesh>
+    </group>
   );
 }
 
@@ -577,9 +688,10 @@ function RibbedGable({
 }) {
   const outline = useMemo<Array<[number, number]>>(() => {
     const apex = rightAngle ? (side === 'front' ? span : 0) : span / 2;
+    // The base runs one sheet depth past each side, over the corner the end wall closes.
     return [
-      [0, height],
-      [span, height],
+      [-WALL_SHEET_DEPTH, height],
+      [span + WALL_SHEET_DEPTH, height],
       [apex, height + rise],
     ];
   }, [side, span, height, rise, rightAngle]);
@@ -587,7 +699,11 @@ function RibbedGable({
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   return (
-    <group position={side === 'front' ? [0, 0, 0] : [span, 0, length]} rotation={[0, side === 'front' ? 0 : Math.PI, 0]}>
+    // The end wall's own origin (`wallTransform`): one sheet depth outside the slab.
+    <group
+      position={side === 'front' ? [0, 0, -WALL_SHEET_DEPTH] : [span, 0, length + WALL_SHEET_DEPTH]}
+      rotation={[0, side === 'front' ? 0 : Math.PI, 0]}
+    >
       <mesh geometry={geometry} castShadow receiveShadow>
         <meshStandardMaterial color={color} side={THREE.DoubleSide} {...RIBBED_WALL_MATERIAL} />
       </mesh>

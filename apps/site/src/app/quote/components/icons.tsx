@@ -281,6 +281,26 @@ export const IconNoRoof = (p: IconProps) => (
   </Svg>
 );
 
+/** A roof on posts with dashed walls: "No wall". */
+export const IconNoWall = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 9.5L12 4l9 5.5" />
+    <path d="M6 9v11M18 9v11" />
+    <path d="M9.5 12.5v5M14.5 12.5v5" strokeDasharray="2 2" />
+    <path d="M3 20h18" />
+  </Svg>
+);
+
+/** A shed with its skylight crossed out: "No options". */
+export const IconNoOptions = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 10.5L12 5l8 5.5" />
+    <path d="M6 10v10h12V10" />
+    <path d="M3 20h18" />
+    <path d="M10 8.5l4 4M14 8.5l-4 4" />
+  </Svg>
+);
+
 /** An A-frame: columns, rafters and a brace — "Frame". */
 export const IconFrame = (p: IconProps) => (
   <Svg {...p}>

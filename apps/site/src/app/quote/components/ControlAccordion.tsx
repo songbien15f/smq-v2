@@ -14,6 +14,7 @@ import {
   type GuestBuildingTypeSpec,
   type GuestCladding,
   type GuestDesignInput,
+  type GuestDownpipe,
   type GuestKneeBrace,
   type GuestOp,
   type GuestOpeningKind,
@@ -113,7 +114,11 @@ export function ControlAccordion({
     ),
     'g-group-colours': (
       <>
-        <SwatchGrid colours={design.colours} allowed={type.config.colours.allowed} />
+        <SwatchGrid
+          colours={design.colours}
+          allowed={type.config.colours.allowed}
+          pvcDownpipe={(design.building.downpipe ?? 'pvc') === 'pvc'}
+        />
       </>
     ),
     'g-group-doors': locked ? (
@@ -237,7 +242,23 @@ function SizeControls({ design, type }: { design: GuestDesignInput; type: GuestB
         value={building.wallProfile ?? 'trimdek'}
         onPick={(id) => setBuilding({ wallProfile: id as GuestWallProfile })}
       />
-      <p className="g-hint">Drawn for the look — your dealer confirms the profile they supply.</p>
+      <ChipRadios
+        legend="Roof sheeting"
+        name="g-roof-profile"
+        options={WALL_PROFILE_OPTIONS}
+        value={building.roofProfile ?? 'corro'}
+        onPick={(id) => setBuilding({ roofProfile: id as GuestWallProfile })}
+      />
+      <p className="g-hint">Drawn for the look — your dealer confirms the profiles they supply.</p>
+
+      <ChipRadios
+        legend="Downpipe"
+        name="g-downpipe"
+        options={DOWNPIPE_OPTIONS}
+        value={building.downpipe ?? 'pvc'}
+        onPick={(id) => setBuilding({ downpipe: id as GuestDownpipe })}
+      />
+      <p className="g-hint">PVC downpipes are round and white; steel is 100 × 75 in your trim colour.</p>
 
       <fieldset id="g-bays" className="g-chip-set g-bays">
         <legend className="g-chip-legend">Bay spacing</legend>
@@ -329,6 +350,12 @@ const WALL_PROFILE_OPTIONS = [
   { id: 'corro', label: 'Corrugated' },
   { id: 'lo-rib', label: 'Lo-Rib' },
   { id: 'tl-5', label: 'TL-5' },
+];
+
+/** The book's two downpipe materials (`downpipe_kind` PVC / STEEL). Priced, unlike the wall profile. */
+const DOWNPIPE_OPTIONS = [
+  { id: 'pvc', label: 'PVC' },
+  { id: 'steel', label: 'Steel' },
 ];
 
 /** A read-only measurement, with a link to the group that changes it. */
