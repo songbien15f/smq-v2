@@ -40,6 +40,7 @@ import {
 import {
   openingParts,
   structureParts,
+  wallHasCladding,
   type OpeningPart,
 } from '@sq/core/domain';
 import { resolveOptions, type ResolvedOption } from '@sq/core/domain';
@@ -366,7 +367,16 @@ export function Shed3D({
   /** A Guest wall fully covered by horizontal cladding has horizontal ribs (and hides its option box). */
   const horizontalWall = (side: WallSide): boolean =>
     ribbed && config.options.some((option) => option.kind === 'horizontal_cladding' && option.wall === side);
-  const walls = useMemo(() => buildWallGeometries(config), [config]);
+  /*
+   * Only the walls that carry sheeting (`wallHasCladding`): a carport is a roof on posts with none,
+   * and a wall the building leaves open has none either. Drawing all four put a closed shed around
+   * every carport (QA, 14/12), while the gable ends, base and corner trim — already asking the same
+   * question — were correctly left off.
+   */
+  const walls = useMemo(
+    () => buildWallGeometries(config).filter((wall) => wallHasCladding(config, wall.side)),
+    [config],
+  );
   const optionMeshes = useMemo(() => buildOptionMeshes(config), [config]);
 
   /*
