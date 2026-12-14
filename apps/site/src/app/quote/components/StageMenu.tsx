@@ -22,6 +22,12 @@
  * Enter, Space or ArrowDown opens and focuses the checked item (or the first). Up/Down move, Home/End
  * jump, Enter or Space chooses and closes, Escape closes and returns focus to the button, and Tab
  * closes without swallowing the key so focus leaves normally.
+ *
+ * ## Hover (14/12)
+ *
+ * With a mouse the menu opens as the pointer comes onto the button and closes a moment after it leaves
+ * the button and the menu, so there is no click to find what is inside. A hover-open does not move the
+ * focus (the pointer is the one reading it); a click or a key still does. Touch is unchanged: a tap.
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -76,6 +82,41 @@ export function StageMenu({
    * buttons move with the tab widths.
    */
   const [align, setAlign] = useState<'left' | 'right'>('left');
+  /** Set when the open came from a hover, so the focus stays where it was. */
+  const byHover = useRef(false);
+  /** The menu now open was opened by a hover (cleared when it closes). */
+  const hoverOpen = useRef(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (leaveTimer.current !== null) clearTimeout(leaveTimer.current);
+  }, []);
+
+  /** Set after a choice or Esc: the pointer must leave before a hover opens the menu again. */
+  const rest = useRef(false);
+  /*
+   * Opens on a pointer *move*, not on `pointerenter`: when the folded toolbar unfolds under a resting
+   * pointer, the button slides under it and `pointerenter` fires with nobody asking for the menu.
+   */
+  const onMove = (event: React.PointerEvent) => {
+    if (event.pointerType !== 'mouse') return;
+    if (leaveTimer.current !== null) clearTimeout(leaveTimer.current);
+    if (!open && !rest.current) {
+      byHover.current = true;
+      hoverOpen.current = true;
+      onOpenChange(true);
+    }
+  };
+  const onLeave = (event: React.PointerEvent) => {
+    if (event.pointerType !== 'mouse') return;
+    rest.current = false;
+    if (leaveTimer.current !== null) clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(() => onOpenChange(false), 220);
+  };
+
+  useEffect(() => {
+    if (!open) hoverOpen.current = false;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -91,6 +132,10 @@ export function StageMenu({
   /* Focus the checked item (a choice) or the first (a command) as soon as the menu appears. */
   useEffect(() => {
     if (!open) return;
+    if (byHover.current) {
+      byHover.current = false;
+      return;
+    }
     const index = kind === 'radio' ? Math.max(0, items.findIndex((item) => item.id === checkedId)) : 0;
     itemRefs.current[index]?.focus({ preventScroll: true });
   }, [open, kind, checkedId, items]);
@@ -115,6 +160,7 @@ export function StageMenu({
   }, [open]);
 
   const close = (refocus: boolean) => {
+    rest.current = true;
     onOpenChange(false);
     if (refocus) buttonRef.current?.focus({ preventScroll: true });
   };
@@ -158,7 +204,7 @@ export function StageMenu({
   };
 
   return (
-    <div className="g-stage-menu-wrap" ref={wrapRef}>
+    <div className="g-stage-menu-wrap" ref={wrapRef} onPointerMove={onMove} onPointerLeave={onLeave}>
       <button
         ref={buttonRef}
         type="button"
@@ -172,7 +218,14 @@ export function StageMenu({
          */
         aria-label={label}
         title={label}
-        onClick={() => onOpenChange(!open)}
+        /* A mouse already opened it on hover, so its click keeps it open instead of closing it again. */
+        onClick={() => {
+          if (open && hoverOpen.current) {
+            hoverOpen.current = false;
+            return;
+          }
+          onOpenChange(!open);
+        }}
         onKeyDown={onButtonKey}
       >
         {icon}

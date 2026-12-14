@@ -63,6 +63,46 @@ const ELEVATIONS: { id: Exclude<CameraView, 'home'>; label: string; icon: React.
   { id: 'top', label: 'Plan (top)', icon: <IconPlanTop /> },
 ];
 
+/** Wide enough for the ten choices in one row; narrower keeps the two drop-downs (14/12). */
+const ROW_QUERY = '(min-width: 640px)';
+/** How long a hover-opened thing waits after the pointer leaves, so crossing a gap does not close it. */
+const HOVER_CLOSE_MS = 220;
+
+/** A row of icon buttons for one toolbar group. `pressedId` marks a choice; commands pass none. */
+function StageButtonGroup({
+  label,
+  items,
+  pressedId,
+  disabled,
+  onSelect,
+}: {
+  label: string;
+  items: { id: string; label: string; icon: React.ReactNode }[];
+  pressedId?: string;
+  disabled: boolean;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="g-stage-seg" role="group" aria-label={label}>
+      {items.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className="g-stage-btn"
+          aria-label={item.label}
+          /* A quick tooltip (CSS, `data-tip`) instead of `title`, whose ~1 s delay hides what an icon is. */
+          data-tip={item.label}
+          aria-pressed={pressedId === undefined ? undefined : pressedId === item.id}
+          disabled={disabled}
+          onClick={() => onSelect(item.id)}
+        >
+          {item.icon}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * The 3D model, loaded only when a 3D tab is actually opened.
  *
@@ -110,6 +150,12 @@ function webglAvailable(): boolean {
  * folds the four away so only the tabs are left over the model. Folded is a state here, not a
  * preference: it lasts while the page is open.
  *
+ * **One row (14/12).** On a window wide enough (`ROW_QUERY`), View mode and Elevations are no longer
+ * drop-downs: their ten choices sit in the toolbar as two icon groups, so one click does the job and the
+ * view mode in effect is visible without opening anything (`aria-pressed`). On a phone there is no room,
+ * so the two drop-downs stay; with a mouse they open on hover. Anything folded opens on hover too: the
+ * folded toolbar shows its tools while the pointer is over the chevron, and a click pins it open.
+ *
  * **Full screen** (05/12) is not in the toolbar: it is its own button at the stage's top-right corner,
  * on both tabs. It puts the whole workspace — rail, tools card, stage and assistant — on the screen with
  * the Fullscreen API, and the same button (or Esc) leaves it. It is not drawn where the browser cannot
@@ -153,6 +199,11 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
   const [menu, setMenu] = useState<'view' | 'elevations' | null>(null);
   /** The 3D controls folded away behind the chevron, leaving only the two tabs. */
   const [folded, setFolded] = useState(false);
+  /** The folded tools shown for as long as a mouse is over the chevron (14/12); a click pins them. */
+  const [peek, setPeek] = useState(false);
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** `true` once mounted on a wide window: the choices are a row of buttons, not two drop-downs. */
+  const [row, setRow] = useState(true);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const fullBtn = useRef<HTMLButtonElement | null>(null);
   /** `null` until mounted: the server cannot know whether the browser allows full screen. */
@@ -179,6 +230,33 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
     const target = fullBtn.current?.closest<HTMLElement>('.g-design') ?? null;
     void target?.requestFullscreen().catch(() => undefined);
   };
+
+  useEffect(() => {
+    const mq = window.matchMedia(ROW_QUERY);
+    const sync = () => setRow(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => () => {
+    if (peekTimer.current !== null) clearTimeout(peekTimer.current);
+  }, []);
+
+  const peekOpen = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse' || !folded) return;
+    if (peekTimer.current !== null) clearTimeout(peekTimer.current);
+    setPeek(true);
+  };
+  const peekClose = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    if (peekTimer.current !== null) clearTimeout(peekTimer.current);
+    peekTimer.current = setTimeout(() => {
+      setPeek(false);
+      setMenu(null);
+    }, HOVER_CLOSE_MS);
+  };
+  const toolsShown = !folded || peek;
 
   useEffect(() => {
     const ok = webglAvailable();
@@ -264,27 +342,44 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
         <div
           className={`g-stage-tools${toolsOn ? '' : ' g-stage-tools-off'}`}
           aria-hidden={toolsOn ? undefined : true}
+          onPointerEnter={peekOpen}
+          onPointerLeave={peekClose}
         >
-          <div id="g-stage-tools-list" className="g-stage-tools-list" hidden={folded}>
-          <StageMenu
-            label="View mode"
-            icon={<IconLayers />}
-            items={VIEW_MODES}
-            kind="radio"
-            checkedId={viewMode}
-            onSelect={(id) => setViewMode(id as ViewMode)}
-            open={menu === 'view'}
-            onOpenChange={(open) => setMenu(open ? 'view' : null)}
-          />
-          <StageMenu
-            label="Elevations"
-            icon={<IconElevationFacing side="front" />}
-            items={ELEVATIONS}
-            kind="command"
-            onSelect={goTo}
-            open={menu === 'elevations'}
-            onOpenChange={(open) => setMenu(open ? 'elevations' : null)}
-          />
+          <div id="g-stage-tools-list" className="g-stage-tools-list" hidden={!toolsShown}>
+          {row ? (
+            <>
+              <StageButtonGroup
+                label="View mode"
+                items={VIEW_MODES}
+                pressedId={viewMode}
+                disabled={!toolsOn}
+                onSelect={(id) => setViewMode(id as ViewMode)}
+              />
+              <StageButtonGroup label="Elevations" items={ELEVATIONS} disabled={!toolsOn} onSelect={goTo} />
+            </>
+          ) : (
+            <>
+              <StageMenu
+                label="View mode"
+                icon={<IconLayers />}
+                items={VIEW_MODES}
+                kind="radio"
+                checkedId={viewMode}
+                onSelect={(id) => setViewMode(id as ViewMode)}
+                open={menu === 'view'}
+                onOpenChange={(open) => setMenu(open ? 'view' : null)}
+              />
+              <StageMenu
+                label="Elevations"
+                icon={<IconElevationFacing side="front" />}
+                items={ELEVATIONS}
+                kind="command"
+                onSelect={goTo}
+                open={menu === 'elevations'}
+                onOpenChange={(open) => setMenu(open ? 'elevations' : null)}
+              />
+            </>
+          )}
           {/*
             `aria-pressed` is the state of the button's **action**: pressed means the dimensions are
             drawn. The label stays fixed, which is what a toggle should do.
@@ -320,11 +415,12 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
             className="g-stage-btn g-stage-fold"
             aria-label={folded ? 'Show 3D tools' : 'Hide 3D tools'}
             title={folded ? 'Show 3D tools' : 'Hide 3D tools'}
-            aria-expanded={!folded}
+            aria-expanded={toolsShown}
             aria-controls="g-stage-tools-list"
             disabled={!toolsOn}
             onClick={() => {
               setMenu(null);
+              setPeek(false);
               setFolded((f) => !f);
             }}
           >

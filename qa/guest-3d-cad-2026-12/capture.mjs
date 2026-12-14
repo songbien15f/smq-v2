@@ -156,6 +156,19 @@ async function press(page, name) {
 
 /** Opens a Stage menu ("View mode", "Elevations") and picks one item by its label. */
 async function pick(page, menu, item) {
+  // Since 14/12 a wide window shows the choices as a button row (`role="group"`), not a drop-down.
+  const direct = await page.evaluate(
+    ([m, n]) => {
+      const hit = document.querySelector(`[role="group"][aria-label="${m}"] button[aria-label="${n}"]`);
+      hit?.click();
+      return hit !== null;
+    },
+    [menu, item],
+  );
+  if (direct) {
+    await page.waitForTimeout(900);
+    return true;
+  }
   await press(page, menu);
   // Only inside the open menu: the page has its own "Back" button (step navigation).
   const ok = await page.evaluate((n) => {
