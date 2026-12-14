@@ -50,6 +50,7 @@ import {
   slabParts,
   structureParts,
   wallHasCladding,
+  wallGirtHeights,
 } from '../structure3d';
 import type { StructurePart } from '../structure3d';
 import { previewFrameRows } from '../frameRowsPreview';
@@ -813,9 +814,36 @@ describe('frame', () => {
       girtRows: 2,
       girtSpanMm: 1200,
     });
-    expect(parts.filter((part) => part.kind === 'girt-side')).toHaveLength(4);
-    // The end wall's top row, at eave height, is left to the gable's own girts (spec Q2).
-    expect(parts.filter((part) => part.kind === 'girt-end')).toHaveLength(2);
+    // 4 200 high: rows at 200, 2 100 and 3 300 (client rule 14/12), one run each per side wall.
+    const heights = (kind: string) =>
+      [...new Set(parts.filter((part) => part.kind === kind).map((part) => Math.round(part.position[1])))].sort(
+        (a, b) => a - b,
+      );
+    expect(parts.filter((part) => part.kind === 'girt-side')).toHaveLength(6);
+    expect(heights('girt-side')).toEqual([200, 2100, 3300]);
+    expect(heights('girt-end')).toEqual([200, 2100, 3300]);
+  });
+
+  it('spaces wall girts 200, 2 100, then every 1 200, under the limit', () => {
+    expect(wallGirtHeights(2400)).toEqual([200, 2100]);
+    expect(wallGirtHeights(2000)).toEqual([200]);
+    expect(wallGirtHeights(6000)).toEqual([200, 2100, 3300, 4500, 5700]);
+    expect(wallGirtHeights(5779)).toEqual([200, 2100, 3300, 4500]);
+  });
+
+  it('keeps end-wall girts under the gable girts on a low wall', () => {
+    const parts = purlinAndGirtParts(shed({ height: 2400, roofPitchDeg: 10 }), {
+      purlinRows: 3,
+      purlinSpanMm: 900,
+      girtRows: 2,
+      girtSpanMm: 1200,
+    });
+    const gableLow = Math.min(
+      ...parts.filter((p) => p.kind === 'girt-gable-2').map((p) => p.position[1] - worldSize(p)[1] / 2),
+    );
+    for (const g of parts.filter((p) => p.kind === 'girt-end')) {
+      expect(g.position[1] + worldSize(g)[1] / 2).toBeLessThanOrEqual(gableLow + 1);
+    }
   });
 });
 
@@ -1244,7 +1272,7 @@ describe('structureParts', () => {
     const girts = parts.filter((p) => p.kind === 'girt-side');
     expect(girts.length).toBe(4);
     for (const g of girts) {
-      expect(g.position[1]).toBeGreaterThanOrEqual(300);
+      expect([200, 2100]).toContain(Math.round(g.position[1]));
       for (const c of columns) {
         const gap = Math.abs(g.position[0] - c.position[0]) - (worldSize(g)[0] + (c.size?.[0] ?? 0)) / 2;
         expect(gap).toBeGreaterThanOrEqual(-0.5);

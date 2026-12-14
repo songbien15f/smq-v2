@@ -102,6 +102,25 @@ export const FRAME_Z_INSET = FRAME_LINE + COLUMN_FLANGE / 2;
 export const GIRT_HAT_DEPTH = 98;
 /** The girt's full height on the wall: a 100 crown plus two 30 feet, mm. */
 export const GIRT_BAND = 160;
+/*
+ * Wall girt heights (client rule 14/12): the first row 200 above the slab, the second 2 100, then a
+ * row every 1 200 up the wall until the next would reach the eave Cee (side walls) or the gable's own
+ * girts (end walls). Measured from the slab's top to the girt's centre line. The bill still counts
+ * its rows with `girtRows` (BOM frozen) — the drawn count may differ, see KNOWN-DEVIATIONS.
+ */
+export const GIRT_FIRST_ROW = 200;
+export const GIRT_SECOND_ROW = 2100;
+export const GIRT_ROW_STEP = 1200;
+
+/** The wall girt rows' centre heights, mm, whose band stays at or under `limit`. */
+export function wallGirtHeights(limit: number): number[] {
+  const rows: number[] = [];
+  for (let y = GIRT_FIRST_ROW; y + GIRT_BAND / 2 <= limit; y = y === GIRT_FIRST_ROW ? GIRT_SECOND_ROW : y + GIRT_ROW_STEP) {
+    rows.push(y);
+  }
+  return rows;
+}
+
 /** Gable girts (spec R19): the top row's band stops this far under the roof sheet, mm. */
 export const GABLE_GIRT_TOP = 150;
 /** Gable girts: the clear gap between the two rows' bands, mm (spec Q1 default). */
@@ -1771,12 +1790,11 @@ export function purlinAndGirtParts(
   /*
    * Girts run horizontally **outside the columns**, in the strip between the column's outer face
    * (`FRAME_LINE`) and the wall line (the slab's edge, the sheet's inner face) — where the reference photos fix them, and the
-   * strip `FRAME_GAP` was left empty for. The rows divide each wall's column height evenly, none on
-   * the slab: a girt at the floor is a member nobody bolts there.
+   * strip `FRAME_GAP` was left empty for. The heights follow the client's rule (`wallGirtHeights`):
+   * 200, 2 100, then every 1 200. No rows at all when there is no layout (`girtRows` 0).
    */
   const lines = rafterLines(shed, roof);
-  const rowsUnder = (columnTop: number): number[] =>
-    Array.from({ length: layout.girtRows }, (_unused, k) => ((k + 1) * columnTop) / (layout.girtRows + 1));
+  const rowsUnder = (limit: number): number[] => (layout.girtRows > 0 ? wallGirtHeights(limit) : []);
   /*
    * A girt is a top-hat (spec R4): feet against the column's outer face (`FRAME_LINE`), crown towards
    * the sheet; `out` is the way the crown faces.
@@ -1808,8 +1826,8 @@ export function purlinAndGirtParts(
   ] as const) {
     const frames = openingFrames(shed, side);
     const wallX = side === 'left' ? 0 : shed.span;
-    for (const y of rowsUnder(columnTop)) {
-      if (layout.purlinRows > 0 && y + GIRT_BAND / 2 > eaveBottom(wallX)) continue;
+    // The top row stops under the eave Cee when there is one, else under the rafter.
+    for (const y of rowsUnder(layout.purlinRows > 0 ? Math.min(columnTop, eaveBottom(wallX)) : columnTop)) {
       /*
        * The full length: the side girt turns the corner, and the end girt stops at its inner face. It
        * ends `FLASHING_GAP` short of the end wall's sheet (whose inner face is the wall line), so its
@@ -1825,12 +1843,16 @@ export function purlinAndGirtParts(
     const endTop = Math.min(lines.underside(FRAME_LINE), lines.underside(shed.span - FRAME_LINE));
     const endFrames = { front: openingFrames(shed, 'front'), back: openingFrames(shed, 'back') };
     /*
-     * The top row at eave height is left out (spec Q2): the gable's own girts, parallel to the rafter,
-     * take that part of the wall (plan Task 8). With a single row there is nothing above it to drop.
+     * The top of the end wall belongs to the gable's own girts, parallel to the rafter (spec Q2, plan
+     * Task 8): a horizontal row stops under the lower gable row's band where it meets the wall's edge.
      */
-    const endRows = rowsUnder(endTop);
-    if (endRows.length >= 2) endRows.pop();
-    for (const y of endRows) {
+    const gableSheetUnder = (x: number): number => lines.top(x) + GIRT_SECTION + PURLIN_CLEAR;
+    const gableLow = (x: number, inward: number): number => {
+      const cos = Math.cos(Math.atan2(Math.abs(gableSheetUnder(x + inward) - gableSheetUnder(x)), Math.abs(inward)));
+      return gableSheetUnder(x) - (GABLE_GIRT_TOP + 2 * GIRT_BAND + GABLE_GIRT_STEP) / cos;
+    };
+    const endLimit = Math.min(endTop, gableLow(FRAME_LINE, 100), gableLow(shed.span - FRAME_LINE, -100));
+    for (const y of rowsUnder(endLimit)) {
       for (const [z, end, out] of [
         [feet, 'front', -1],
         [shed.length - feet, 'back', 1],
