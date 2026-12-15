@@ -14,3 +14,4 @@ Trong thời gian đóng băng:
 |---|---|---|
 | [2026-12-02-bom-bracing-fix.md](2026-12-02-bom-bracing-fix.md) | Plan + prompt sửa BOM giằng theo quy tắc khách 02/12, dùng chung `bracedBays` với 3D | Hoãn. Q1, Q2, Q3, Q5 đã chốt; Q4 chưa |
 | [Q4-so-thanh-moi-o-giang.md](Q4-so-thanh-moi-o-giang.md) | Câu hỏi nội bộ: mỗi ô giằng tính mấy thanh trong BOM | Chưa chốt |
+| [2026-12-14-danh-sach-gom.md](2026-12-14-danh-sach-gom.md) | Danh sách gom mọi chỗ 3D đi trước BOM, cho lượt cập nhật một lần | Đang gom |
