@@ -49,14 +49,14 @@ dừng ở `x = −150` (trái) / `x = span + 150` (phải).
 
 ## Việc còn lại
 
-- **Client xác nhận cách hiểu mục 2.** Plan ghi rõ: "viền quanh WID/PAD thiếu cạnh dưới" là **cách
+- **Chốt 15/12 (người dùng): giữ nguyên — viền WID/PAD không có cạnh dưới.** Trước đó: Plan ghi rõ: "viền quanh WID/PAD thiếu cạnh dưới" là **cách
   hiểu của chúng tôi**, chưa được client xác nhận. Đã dựng đúng theo cách hiểu đó.
 - **Sliding door nhô ra theo thiết kế** — cửa lùa của shed ở Úc treo trên ray **bên ngoài** tường và
   trượt dọc mặt tôn, nên số đo "nhô" là đúng chứ không phải nợ. Roller door đã được đưa vào trong ở
   vòng 3; xem mục "Vòng 3".
 - **Base trim không có trong BOM** (desktop không có profile này). Nếu client muốn tính tiền thì phải
   thêm dòng BOM, và đó là quyết định giá.
-- **`colors.window` chỉ còn trên khung cửa sổ**, không còn trên viền. Nếu client muốn viền cửa theo
+- **Chốt 15/12 (người dùng): giữ nguyên — viền cửa sổ theo màu trim.** Trước đó: `colors.window` chỉ còn trên khung cửa sổ, không còn trên viền. Nếu client muốn viền cửa theo
   màu cửa sổ thay vì màu trim thì đổi một tham số trong `windowParts`.
 - **Chưa xem được ảnh** trong phiên này; mọi khẳng định hình ảnh đều là số đo pixel (README trong
   thư mục ảnh).

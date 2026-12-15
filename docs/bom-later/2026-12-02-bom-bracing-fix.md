@@ -54,7 +54,7 @@ báo; không đổi hành vi carport trong plan này.
 | Q1 | Tường 2 bay không cửa: 1 giằng (desktop) hay 2? | **2** (bay đầu và cuối) | Khách nói rõ: "tối thiểu 2 bay cho 1 side wall, default là 2 bay đầu cuối". Ghi KNOWN-DEVIATIONS vì khác desktop. |
 | Q2 | Mái nhà 2–3 bay: 1 bay (desktop, v2) hay 2? | **2** | Khách nói rõ: "roof bracing cũng cần min 2 bay đầu cuối". Ghi KNOWN-DEVIATIONS. |
 | Q3 | Cửa nào chặn giằng? | **Mọi loại cửa** (roller, sliding, PA); cửa sổ không | Người dùng chốt 02/12. Desktop chỉ tính roller/sliding — ghi lại. |
-| Q4 | Mỗi ô giằng tính mấy thanh? | **CHƯA CHỐT** — xem `docs/bom-later/Q4-so-thanh-moi-o-giang.md` | Câu hỏi do Claude tự suy luận từ code desktop, không phải yêu cầu khách. Bước 3 bên dưới đang viết theo đề xuất "2 thanh"; chốt khác thì sửa bước 3. |
+| Q4 | Mỗi ô giằng tính mấy thanh? | **Chốt 15/12: 2 thanh (hình X)** ở mọi ô giằng — tường bên, đầu hồi, mái (phương án A trong `Q4-so-thanh-moi-o-giang.md`) | Người dùng chốt theo ảnh ref-2 (chữ X đỏ = 2 thanh). Bước 3 bên dưới đã viết đúng theo cách này. |
 | Q5 | Đầu hồi: ô dự phòng khi ô trái có cửa | **Ô ngoài cùng bên phải**, rồi ô trống khác từ trái sang | Người dùng chốt 02/12 theo cách hiểu (a) của câu khách "default là bay bên trái & phải trước". Desktop lấy ô kế tiếp bên phải. |
 
 ## Prompt cho agent (copy nguyên phần dưới)

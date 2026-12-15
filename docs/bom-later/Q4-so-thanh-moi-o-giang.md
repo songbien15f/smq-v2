@@ -1,6 +1,6 @@
 # Q4: mỗi ô giằng tính mấy thanh trong BOM?
 
-Trạng thái: **chưa chốt**. Ngày ghi: 02/12.
+Trạng thái: **đã chốt 15/12 — phương án A: mọi ô giằng = 2 thanh (hình X)**, ở tường bên, đầu hồi và mái. Người dùng chốt theo ảnh `docs/plans/2026-12-02-3d-frame-ref-2.png` (chữ X đỏ trong một ô = 2 thanh chéo). Ngày ghi câu hỏi: 02/12.
 
 **Nguồn:** câu hỏi này do Claude **tự suy luận** khi đọc code desktop. Khách **không** yêu cầu gì về cách tính vật
 tư giằng; khách chỉ gửi ảnh 3D có nét giằng (`docs/plans/2026-12-02-3d-frame-ref-2.png` … `ref-4.png`). Đây là

@@ -5,7 +5,7 @@ File này gom mọi chỗ 3D đã đi trước BOM, để lượt cập nhật �
 
 | # | Chi tiết | 3D hiện vẽ | BOM cần xem | Nguồn |
 |---|---|---|---|---|
-| 1 | Giằng theo quy tắc khách 02/12 | `bracedBays` | Dùng chung `bracedBays`; Q4 chưa chốt | [2026-12-02-bom-bracing-fix.md](2026-12-02-bom-bracing-fix.md), [Q4](Q4-so-thanh-moi-o-giang.md) |
+| 1 | Giằng theo quy tắc khách 02/12 | `bracedBays` | Dùng chung `bracedBays`; mỗi ô 2 thanh (Q4 chốt 15/12) | [2026-12-02-bom-bracing-fix.md](2026-12-02-bom-bracing-fix.md), [Q4](Q4-so-thanh-moi-o-giang.md) |
 | 2 | Chiều dài knee brace theo họ khung | KNOWN-DEVIATIONS dòng 82 | Đối chiếu số cắt | `docs/KNOWN-DEVIATIONS.md` |
 | 3 | Máng xối `115 Quad`, mái chìa 50 | dòng 83 | Chưa kiểm | như trên |
 | 4 | Thanh eave là purlin | dòng 84 | Chưa kiểm | như trên |
