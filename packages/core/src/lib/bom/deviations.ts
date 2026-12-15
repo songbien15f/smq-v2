@@ -276,4 +276,14 @@ export const DEVIATIONS: Deviation[] = [
     why: 'The span table is indexed by the wind code, so a dropped terrain category re-prices the shed for a different site on the next keystroke. Recorded because the first version of this build shipped it.',
     priceEffect: 'Material: the earlier version re-priced the frame against region A on every edit.',
   },
+  {
+    id: 27,
+    area: 'Wind bracing',
+    prior:
+      'Braces every bay of the long walls that a door does not block, a flat-plus-raking pair at each gable end, and one or two roof bays.',
+    here:
+      'Braces the cells the client specified on 02/12: the first and last bay of each long wall (a door moves the brace inward), one cell between two columns on each gable end, and the first and last roof bay split at the infill columns; every cell is an X of two bars, and an unclad wall (a carport) carries none.',
+    why: 'The client marked these cells on the drawing, and the 3D view draws the same selection, so the steel priced is the steel shown.',
+    priceEffect: 'Material: usually one or two more 30 m rolls on a clad shed (two bars per cell); a carport loses its wall bracing.',
+  },
 ];

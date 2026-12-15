@@ -1,31 +1,45 @@
 /**
  * The wind bracing group.
  *
- * Bracing is the diagonal that stops a rectangle from racking. A shed needs it on
- * both long walls, on both gable ends, and in the roof plane at each end of the
- * building; the desktop's rule is the same shape.
+ * Bracing is the diagonal that stops a rectangle from racking. **Which** bays and cells carry it is
+ * not decided here: `bracedBays` (`domain/bracingPlan.ts`) applies the client's rule of 02/12, and the
+ * 3D draws the very same answer (`bracingParts` in `domain/structure3d.ts`). This file only measures
+ * the steel in those cells, so the drawing and the bill cannot disagree on where a brace is.
  *
- * Bracing is sold in **rolls**, not by the metre, so the quantity is
- * `ceil(totalMetres / rollMetres)` and the price is the roll price. The mass is
- * the steel actually used, `metres × (massPerRoll / rollMetres)`, because a part
- * roll's leftover does not end up in the building.
+ * ## The rule (client 02/12, decisions Q1–Q5 in `docs/bom-later/2026-12-02-bom-bracing-fix.md`)
  *
- * **Deviation from the desktop (recorded at `/deviations`):** the desktop's final
- * normalisation divides the roll count by 1000 a second time
- * (`Ceil(Length / UnitLength / 1000)`), so a shed that needs four 30 m rolls is
- * billed for one thousandth of a roll. Here the division happens once.
+ * - **Side walls** (`left`/`right`, the long walls): the first and last bay; a bay holding any door
+ *   (roller, sliding or PA — not a window) moves the brace inward, or drops it on a two-bay wall.
+ * - **Gable ends** (`front`/`back`): exactly one cell, between two adjacent columns (corner or infill
+ *   column), leftmost free first, then rightmost.
+ * - **Roof**: the first and last bay, each slope split at the infill columns.
+ * - **Every cell is an X: two bars** (Q4, settled 15/12).
  *
- * A wall cannot take bracing where a roller or sliding door is fitted — the door
- * has to be able to open — so a wall with one is skipped.
+ * A wall with no cladding — a carport, or a wall the design leaves open — has nothing to brace; a
+ * carport keeps its roof bracing, as the 3D draws it.
+ *
+ * ## Selling it
+ *
+ * Bracing is sold in **rolls**, not by the metre, so the quantity is `ceil(totalMetres / rollMetres)`
+ * and the price is the roll price. The mass is the steel actually used, `metres × (massPerRoll /
+ * rollMetres)`, because a part roll's leftover does not end up in the building.
+ *
+ * **Deviation from the desktop (recorded at `/deviations`):** the desktop's final normalisation divides
+ * the roll count by 1000 a second time (`Ceil(Length / UnitLength / 1000)`), so a shed that needs four
+ * 30 m rolls is billed for one thousandth of a roll. Here the division happens once. The bay and cell
+ * selection differs from the desktop too (KNOWN-DEVIATIONS row 88).
  */
 
 import { bayWidthsFor } from '@/domain/bays';
-import type { Opening, ShedConfig, WallSide, DimensionedShed } from '@/domain/types';
+import { bracedBays, type BracingPlan } from '@/domain/bracingPlan';
+import { hasEndWalls, wallHasCladding } from '@/domain/structure3d';
+import { fallsToBothSides, type DimensionedShed } from '@/domain/types';
 import type { PriceLookup } from '@/lib/pricing/types';
 import { bomLine, mockedLine, type BomLine } from '../types';
 import type { OptimisedFrame } from '../types';
 import { safeCall } from '../safe';
-import type { BomRules } from '../rules';
+import { DEFAULT_BOM_RULES, type BomRules } from '../rules';
+import { buildingInfillColumns } from './frame';
 
 /** The bracing section a shed uses by default. */
 const DEFAULT_BRACING = '30x1.2mm';
@@ -38,78 +52,67 @@ function diagonal(horizontalMm: number, verticalMm: number): number {
 }
 
 /**
- * How many of a wall's bays can still take a diagonal.
- *
- * A brace cannot cross a door that has to roll or slide clear, so the bays that
- * door occupies are lost — not the whole wall. Dropping the entire wall for one
- * roller door is what the first version did, and on the common case (one roller
- * door in a side wall) it removed every diagonal on that wall, under-bracing the
- * building.
+ * The height of the wall's top at `x` across the span, mm: the eave height plus the roof's rise to
+ * that point. A gable rises to the ridge at mid-span; a skillion rises from the low wall at `x = 0` to
+ * the high wall at `x = span`.
  */
-function braceableBays(shed: DimensionedShed, wall: WallSide): number {
-  const doors = shed.openings.filter(
-    (opening: Opening) =>
-      opening.wall === wall && (opening.type === 'roller_door' || opening.type === 'sliding_door'),
-  );
-  const bayWidthMm = Math.max(...bayWidthsFor(shed));
-  // Each door blocks at least one bay, and a door wider than a bay blocks the
-  // bays it spans.
-  const blocked = doors.reduce(
-    (sum, door) => sum + Math.max(1, Math.ceil(door.width / bayWidthMm)),
-    0,
-  );
-  return Math.max(0, shed.bays - blocked);
+function heightAt(shed: DimensionedShed, x: number): number {
+  const tan = Math.tan((shed.roofPitchDeg * Math.PI) / 180);
+  const along = fallsToBothSides(shed.structureType) ? Math.min(x, shed.span - x) : x;
+  return shed.height + Math.max(0, along) * tan;
 }
 
 /**
- * The bay width used for a side-wall diagonal, mm — the largest, since a diagonal across a short bay
- * would under-order the brace on a long one.
- */
-function bayWidth(shed: DimensionedShed): number {
-  return Math.max(...bayWidthsFor(shed));
-}
-
-/**
- * Total bracing metres.
+ * Total bracing metres for the cells `plan` selects.
  *
- * - **Side walls**: one diagonal per bay per long wall, across the bay width and
- *   the wall height.
- * - **Gable ends**: two diagonals per end, each across half the span. The second
- *   of the pair rises with the roof, so it is longer.
- * - **Roof plane**: two diagonals in the first bay, and two more in the last bay
- *   when the shed is long enough for that bay to be a separate plane.
+ * - **Side wall** bay: an X across the bay's own width and that wall's height (a skillion's high wall
+ *   is the taller one).
+ * - **Gable end** cell: two bars, each across the cell's width and rising to the roof above one of its
+ *   edges — the desktop's `computeEndBracing` measure.
+ * - **Roof** cell: an X across the bay's width and the cell's run along the slope.
  */
-export function bracingMetres(shed: DimensionedShed, frame: OptimisedFrame): number {
-  const pitch = (shed.roofPitchDeg * Math.PI) / 180;
-  const rise = (shed.span / 2) * Math.tan(pitch);
-  const bay = bayWidth(shed);
-
+export function bracingMetres(shed: DimensionedShed, plan: BracingPlan): number {
+  const cos = Math.cos((shed.roofPitchDeg * Math.PI) / 180);
   let metres = 0;
 
-  // Side walls: a cross brace in every bay a door does not occupy.
-  for (const wall of ['front', 'back'] as WallSide[]) {
-    metres += braceableBays(shed, wall) * diagonal(bay, shed.height);
+  for (const wall of ['left', 'right'] as const) {
+    if (!wallHasCladding(shed, wall)) continue;
+    const height = heightAt(shed, wall === 'left' ? 0 : shed.span);
+    for (const bay of plan.sides[wall]) {
+      metres += 2 * diagonal(bay.toMm - bay.fromMm, height);
+    }
   }
 
-  // Gable ends: a pair of diagonals across half the span, one of which follows
-  // the roof up to the ridge. A door in an end wall removes that pair.
-  const flat = diagonal(shed.span / 2, shed.height);
-  const raking = diagonal(shed.span / 2, shed.height + rise);
-  for (const wall of ['left', 'right'] as WallSide[]) {
-    const hasDoor = shed.openings.some(
-      (opening: Opening) =>
-        opening.wall === wall &&
-        (opening.type === 'roller_door' || opening.type === 'sliding_door'),
-    );
-    if (!hasDoor) metres += flat + raking;
+  for (const wall of ['front', 'back'] as const) {
+    const cell = plan.ends[wall];
+    if (cell === null || !hasEndWalls(shed) || !wallHasCladding(shed, wall)) continue;
+    const width = cell.toMm - cell.fromMm;
+    metres += diagonal(width, heightAt(shed, cell.fromMm)) + diagonal(width, heightAt(shed, cell.toMm));
   }
 
-  // Roof plane: the first bay, plus the last bay when it is a plane of its own.
-  const roofBays = shed.bays >= 4 ? 2 : 1;
-  const slopeRun = shed.span / 2 / Math.cos(pitch);
-  metres += roofBays * 2 * diagonal(bay, slopeRun);
+  const widths = bayWidthsFor(shed);
+  for (const cell of plan.roof) {
+    const along = widths[cell.bay];
+    if (along === undefined) continue;
+    metres += 2 * diagonal(along, (cell.toMm - cell.fromMm) / cos);
+  }
 
   return metres;
+}
+
+/**
+ * The bracing plan the bill measures: the client's selection, split at the infill columns the bill
+ * itself prices (their design positions, before any re-spacing around a door — the same positions the
+ * door frames are measured against).
+ */
+export function bracingPlanFor(
+  shed: DimensionedShed,
+  frame: OptimisedFrame,
+  lookup: PriceLookup,
+  rules: BomRules = DEFAULT_BOM_RULES,
+): BracingPlan {
+  const mullions = safeCall(() => buildingInfillColumns(shed, frame, lookup, rules))?.designPositionsMm ?? [];
+  return bracedBays(shed, mullions);
 }
 
 /** The bracing line. */
@@ -117,11 +120,9 @@ export function bracingLines(
   shed: DimensionedShed,
   frame: OptimisedFrame,
   lookup: PriceLookup,
-  // Bracing is measured from the geometry of the walls and roof; the roll length
-  // comes from the book, not from a factory setting.
-  _rules?: BomRules,
+  rules: BomRules = DEFAULT_BOM_RULES,
 ): BomLine[] {
-  const metres = bracingMetres(shed, frame);
+  const metres = bracingMetres(shed, bracingPlanFor(shed, frame, lookup, rules));
   if (metres <= 0) return [];
 
   const row = safeCall(() => lookup.bracing(DEFAULT_BRACING));

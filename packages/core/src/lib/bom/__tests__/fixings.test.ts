@@ -3,7 +3,7 @@ import { TEST_SHED } from '@/domain/defaults';
 import type {  ShedConfig, DimensionedShed } from '@/domain/types';
 import type { OptimisedFrame } from '@/lib/bom/types';
 import { bracketLines, flatFlyLines } from '@/lib/bom/groups/bracket';
-import { bracingLines } from '@/lib/bom/groups/bracing';
+import { bracingLines, bracingMetres } from '@/lib/bom/groups/bracing';
 import { fixingLines, packCount } from '@/lib/bom/groups/fixings';
 
 const shed = (patch: Partial<DimensionedShed> = {}): DimensionedShed => ({ ...TEST_SHED, ...patch });
@@ -191,6 +191,27 @@ describe('bracingLines', () => {
     // becomes 0.03 of a roll. Three rolls must cost three rolls.
     const lines = bracingLines(shed(), frame(), lookup);
     expect(lines[0].amount).toBe(lines[0].quantity * lines[0].unitCost);
+  });
+
+  it('measures two bars per selected cell (client rule 02/12, Q4)', () => {
+    // Flat roof, height 3000: one side bay 0..6000 on each long wall, no end cell, no roof cell.
+    const flat = shed({ roofPitchDeg: 0, height: 3000 });
+    const plan = {
+      sides: { left: [{ index: 0, fromMm: 0, toMm: 6000 }], right: [{ index: 0, fromMm: 0, toMm: 6000 }] },
+      ends: { front: null, back: null },
+      roof: [],
+    };
+    const diag = Math.hypot(6000, 3000) / 1000;
+    expect(bracingMetres(flat, plan)).toBeCloseTo(2 * 2 * diag, 6);
+  });
+
+  it('braces no wall of a carport, only its roof', () => {
+    const plan = {
+      sides: { left: [{ index: 0, fromMm: 0, toMm: 6000 }], right: [] },
+      ends: { front: { fromMm: 0, toMm: 3000 }, back: null },
+      roof: [],
+    };
+    expect(bracingMetres(shed({ structureType: 'gable_carport' }), plan)).toBe(0);
   });
 
   it('marks bracing mocked when the book has no roll', () => {

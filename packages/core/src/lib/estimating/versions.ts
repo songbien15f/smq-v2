@@ -20,5 +20,11 @@
  *   not two; the barge (every roof, gables included) is cut as the desktop cuts it, sloped
  *   pieces with laps plus a skillion's high eave (`SkillionBuildingQuote.cs:54-80,238-283,838-861`,
  *   `SubMaterial.cs:823-850`). KNOWN-DEVIATIONS row 58.
+ * - `4` — wind bracing follows the client's rule of 02/12 (`domain/bracingPlan.ts` `bracedBays`), the
+ *   same cells the 3D draws: side walls brace the first and last bay (a door moves it inward), each
+ *   gable end braces one cell between two columns, the roof braces the first and last bay split at the
+ *   infill columns, every cell an X of two bars; walls with no cladding (a carport) carry none.
+ *   Engine 3 braced every door-free bay on the gable walls as if they were the long walls.
+ *   KNOWN-DEVIATIONS row 88.
  */
-export const ENGINE_VERSION = '3';
+export const ENGINE_VERSION = '4';

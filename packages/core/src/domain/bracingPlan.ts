@@ -21,11 +21,11 @@
  * - **Roof**: the first and the last bay (a one-bay building has only that bay). In each of those bays
  *   every slope is split at the mullions, and each cell gets its own cross.
  *
- * ## What is *not* here
+ * ## Who uses it
  *
- * The **bill** (`lib/bom/groups/bracing.ts`) counts braces its own way — every bay a door does not
- * occupy, a half-span pair per end, one or two roof bays. The drawing follows the client's rule and the
- * difference is recorded in `docs/KNOWN-DEVIATIONS.md`; the BOM is frozen and is not changed here.
+ * Both the drawing (`bracingParts` in `structure3d.ts`) and the **bill** (`lib/bom/groups/bracing.ts`,
+ * engine 4) read this selection, so the braces drawn are the braces priced. The bill splits the ends
+ * and the roof at the infill columns it prices; the drawing at the columns it draws.
  *
  * Pure TypeScript: no React, no three, no database.
  */

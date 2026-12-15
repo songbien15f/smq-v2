@@ -1,0 +1,45 @@
+Domestic Garage
+  type gable  span 6000  length 6000  height 2400  bays 2
+  bracing  2 roll  mass 13.49 kg  cost $37.46  Wind bracing — 30x1.2mm, 30 m roll
+  building cost $3265.11
+
+Farm Machinery
+  type gable  span 12000  length 24000  height 4200  bays 4
+  bracing  5 roll  mass 41.13 kg  cost $93.65  Wind bracing — 30x1.2mm, 30 m roll
+  building cost $17074.08
+
+Skillion Workshop
+  type skillion  span 9000  length 15000  height 3600  bays 3
+  bracing  3 roll  mass 24.67 kg  cost $56.19  Wind bracing — 30x1.2mm, 30 m roll
+  building cost $9305.35
+
+Open Carport
+  type gable_carport  span 6000  length 6000  height 2400  bays 2
+  bracing  2 roll  mass 13.49 kg  cost $37.46  Wind bracing — 30x1.2mm, 30 m roll
+  building cost $2276.37
+
+Aircraft Hangar
+  type aircraft_hangar  span 15000  length 12000  height 4500  bays 4
+  bracing  4 roll  mass 37.50 kg  cost $74.92  Wind bracing — 30x1.2mm, 30 m roll
+  building cost $11823.49
+
+Garage 2 bays, roller door bay 1 left wall
+  type gable  span 6000  length 6000  height 2400  bays 2
+  bracing  2 roll  mass 10.74 kg  cost $37.46  Wind bracing — 30x1.2mm, 30 m roll
+  building cost $3796.98
+
+Garage 2 bays, roller door front gable
+  type gable  span 6000  length 6000  height 2400  bays 2
+  bracing  2 roll  mass 12.21 kg  cost $37.46  Wind bracing — 30x1.2mm, 30 m roll
+  building cost $3528.86
+
+Farm 4 bays, roller door bay 1 left wall
+  type gable  span 12000  length 24000  height 4200  bays 4
+  bracing  4 roll  mass 36.03 kg  cost $74.92  Wind bracing — 30x1.2mm, 30 m roll
+  building cost $17684.93
+
+Farm 4 bays, PA door bay 1 right wall
+  type gable  span 12000  length 24000  height 4200  bays 4
+  bracing  5 roll  mass 41.13 kg  cost $93.65  Wind bracing — 30x1.2mm, 30 m roll
+  building cost $17344.96
+

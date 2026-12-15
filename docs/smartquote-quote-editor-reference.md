@@ -1428,6 +1428,14 @@ Quy tắc chọn (hàm thuần `domain/bracingPlan.ts`, có test riêng):
 - **Mái:** bay đầu và bay cuối (nhà 1 bay: chỉ bay đó). Mỗi dốc chia tại mullion; mỗi ô một X nằm ngay
   dưới purlin.
 
+**BOM theo cùng quy tắc (engine 4, 15/12):** `lib/bom/groups/bracing.ts` đọc chính `bracedBays` (mullion =
+vị trí thiết kế của cột infill mà BOM tính giá), nên giằng vẽ = giằng tính tiền. Mỗi ô **2 thanh** (chữ X,
+chốt Q4 ngày 15/12): tường bên = 2 × đường chéo(bề rộng bay, chiều cao tường đó — skillion tường cao lấy
+cao hơn); đầu hồi = đường chéo(ô, cao ở mép trái ô) + đường chéo(ô, cao ở mép phải ô), cao gồm phần mái
+dâng; mái = 2 × đường chéo(bay, bề rộng ô / cos(dốc)). Tường không có tôn (carport, tường mở) **không
+giằng**, carport chỉ còn giằng mái như hình 3D. Bán theo cuộn 30 m (`ceil(m / 30)`), khối lượng theo mét
+thật. KNOWN-DEVIATIONS dòng 88; report `docs/reports/2026-12-15-bom-bracing.md`.
+
 `braceBar` tính Euler từ hướng thanh theo đúng cách three ghép `XYZ` (`Rx·Ry·Rz`), để thanh nghiêng
 trong mặt phẳng mái vẫn trỏ đúng — có test cho chính công thức đó.
 

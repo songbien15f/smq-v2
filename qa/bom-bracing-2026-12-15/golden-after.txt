@@ -1,0 +1,138 @@
+
+Price book  fe5a7cae55a5c202  kind=licensed
+Girt table  absent — girts priced from the purlin row, marked as an allowance
+
+Domestic Garage
+  span 6000  length 6000  height 2400  bays 2  wind A/2.5  QLD
+  status            indicative
+  building cost     $    4105.35
+  total BOM cost    $    4120.35
+  kit               $    6707.93
+  contract (incl)   $    6707.93
+  total mass        1513.8 kg
+  lines             32 (mocked 0, assumed 2)
+  issues
+    [assumption] FRAME_SECTION_ASSUMED
+    [assumption] FOOTING_ASSUMED
+    [assumption] GIRT_PRICE_FROM_PURLIN
+    [assumption] TERRAIN_SUBSTITUTED
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_BOLT
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] DOOR_ACCESSORIES_ASSUMED
+
+Farm Machinery
+  span 12000  length 24000  height 4200  bays 4  wind A/2.5  QLD
+  status            indicative
+  building cost     $   18863.61
+  total BOM cost    $   18878.61
+  kit               $   30734.38
+  contract (incl)   $   30734.38
+  total mass        7418.3 kg
+  lines             33 (mocked 0, assumed 2)
+  issues
+    [assumption] FRAME_SECTION_ASSUMED
+    [assumption] FOOTING_ASSUMED
+    [assumption] GIRT_PRICE_FROM_PURLIN
+    [assumption] TERRAIN_SUBSTITUTED
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_BOLT
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] DOOR_ACCESSORIES_ASSUMED
+
+Skillion Workshop
+  span 9000  length 15000  height 3600  bays 3  wind A/2.5  QLD
+  status            indicative
+  building cost     $   10315.78
+  total BOM cost    $   10330.78
+  kit               $   16818.51
+  contract (incl)   $   16818.51
+  total mass        4403.2 kg
+  lines             34 (mocked 0, assumed 2)
+  issues
+    [assumption] FRAME_SECTION_ASSUMED
+    [assumption] FOOTING_ASSUMED
+    [assumption] GIRT_PRICE_FROM_PURLIN
+    [assumption] TERRAIN_SUBSTITUTED
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_BOLT
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] DOOR_ACCESSORIES_ASSUMED
+
+Open Carport
+  span 6000  length 6000  height 2400  bays 2  wind A/2.5  QLD
+  status            indicative
+  building cost     $    2276.37
+  total BOM cost    $    2291.37
+  kit               $    3730.35
+  contract (incl)   $    3730.35
+  total mass        1009.0 kg
+  lines             26 (mocked 0, assumed 0)
+  issues
+    [assumption] FRAME_SECTION_ASSUMED
+    [assumption] FOOTING_ASSUMED
+    [assumption] TERRAIN_SUBSTITUTED
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_BOLT
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] UNIT_ASSUMED_SCREW
+
+Aircraft Hangar
+  span 15000  length 12000  height 4500  bays 4  wind A/2.5  QLD
+  status            indicative
+  building cost     $   13120.07
+  total BOM cost    $   13135.07
+  kit               $   21383.89
+  contract (incl)   $   21383.89
+  total mass        5313.8 kg
+  lines             32 (mocked 0, assumed 2)
+  issues
+    [assumption] FRAME_SECTION_ASSUMED
+    [assumption] FOOTING_ASSUMED
+    [assumption] GIRT_PRICE_FROM_PURLIN
+    [assumption] TERRAIN_SUBSTITUTED
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_BRACKET
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_FLATFLY
+    [assumption] UNIT_ASSUMED_BOLT
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] UNIT_ASSUMED_SCREW
+    [assumption] DOOR_ACCESSORIES_ASSUMED
+
+(node:39288) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
