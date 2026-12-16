@@ -591,6 +591,39 @@
     padding-right: 24px;
   }
 }
+.g-type-skeleton {
+  cursor: default;
+}
+.g-type-skeleton:hover {
+  border-color: var(--g-line);
+}
+.g-type-text:has(.g-skel-line) {
+  width: 100%;
+}
+/* Each bar sits in a line box as tall as the real text's, so the placeholder card is the real card's height. */
+.g-skel-line {
+  display: block;
+  height: 24px;
+  background: linear-gradient(var(--g-surface-2), var(--g-surface-2)) left center / 100% 12px no-repeat;
+  border-radius: 6px;
+}
+.g-skel-name {
+  height: 23.4px;
+  background-size: 55% 16px;
+}
+.g-skel-short {
+  background-size: 70% 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .g-type-skeleton {
+    animation: g-skel-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes g-skel-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
 .g-type-card:hover {
   border-color: var(--g-ink-mute);
 }
@@ -1131,7 +1164,7 @@
   background: transparent;
   color: var(--g-ink-soft);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.1;
   cursor: pointer;
@@ -3698,7 +3731,8 @@
   padding: 0 20px 0 16px;
   border: 0;
   border-radius: 999px;
-  background: var(--g-red);
+  /* White on --g-red is 4.25:1, short of 4.5:1 for 15 px text; the darker red is 5.6:1. */
+  background: var(--g-red-dark);
   color: #fff;
   font-family: var(--g-font-display), var(--g-font-fallback);
   font-size: 15px;
@@ -3711,7 +3745,7 @@
   outline-offset: 3px;
 }
 .g-fab:hover {
-  background: var(--g-red-dark);
+  background: #a81d24;
 }
 .g-fab-icon {
   width: 20px;
@@ -3753,7 +3787,8 @@
 */
 @media (max-width: 1023px) {
   .guest-quote:has(#g-assistant-fab) .g-footer-row {
-    padding-right: calc(160px + env(safe-area-inset-right));
+    /* 16 px inset + the 156 px button + 12 px of air: 160 px left the Next button 9 px under it at 768. */
+    padding-right: calc(188px + env(safe-area-inset-right));
   }
 }
 .g-assistant-strip {
@@ -4696,3 +4731,67 @@
   justify-self: start;
   min-height: 44px;
 }
+
+/* ------------------------------------------------------------------ Touch targets (16/12)
+
+   Measured on 16/12: on touch widths the header's Sign in, the group tabs, the 2D/3D tabs, the 3D
+   buttons, the design-check chip and the assistant's chips and composer were 32–40 px tall. Below
+   1024 px, and on any coarse pointer, every one of them is at least 44 px. A desktop mouse keeps the
+   compact toolbar (its buttons are 34–40 px, well over the 24 px of WCAG 2.5.8).
+*/
+@media (max-width: 1023px), (pointer: coarse) {
+  .g-header .g-btn,
+  .g-grouptab,
+  .g-stage-tab,
+  .g-stage-btn,
+  .g-stage-tools .g-stage-btn,
+  .g-stage-tools .g-stage-seg .g-stage-btn,
+  .g-check-chip,
+  .g-suggest-toggle,
+  .g-chip-ask,
+  .g-assistant-chips .g-chip-ask,
+  .g-assistant-form .g-btn,
+  #g-assistant-input {
+    min-height: 44px;
+  }
+  .g-stage-tab,
+  .g-stage-btn,
+  .g-stage-tools .g-stage-btn,
+  #g-stage-collapse {
+    min-width: 44px;
+  }
+  /* 44 tall, 36 wide: the ten view buttons sit edge to edge inside one pill, so the tall side is the
+     one a thumb needs (WCAG 2.5.8 asks 24 px); at 40 wide the toolbar took a second row at 768. */
+  .g-stage-tools .g-stage-seg .g-stage-btn {
+    min-width: 36px;
+    padding: 0 4px;
+  }
+}
+/* The phone-layout "Tools" button is the list icon, named by its aria-label and title like the 3D
+   buttons beside it: the word pushed it onto a second toolbar row at 768 and at 390. */
+#g-tools-btn {
+  justify-content: center;
+  padding: 0 10px;
+}
+#g-tools-btn .g-icon {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+}
+#g-tools-btn .g-stage-btn-label {
+  display: none;
+}
+@media (max-width: 479px) {
+  /* On a phone the 3D tools are two menus and three buttons in one row above the model, so folding
+     them gains no room for the model; the fold button only cost the row its last 48 px. It stays
+     while the tools are folded (folded on a wider screen, then rotated), so they can be reopened. */
+  .g-stage-tools:not(:has(.g-stage-tools-list[hidden])) #g-stage-collapse {
+    display: none;
+  }
+  .g-stage-tabs,
+  .g-stage-tools,
+  .g-stage-tools-list {
+    gap: 2px;
+  }
+}
+

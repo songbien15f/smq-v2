@@ -63,8 +63,12 @@ const ELEVATIONS: { id: Exclude<CameraView, 'home'>; label: string; icon: React.
   { id: 'top', label: 'Plan (top)', icon: <IconPlanTop /> },
 ];
 
-/** Wide enough for the ten choices in one row; narrower keeps the two drop-downs (14/12). */
-const ROW_QUERY = '(min-width: 640px)';
+/**
+ * Wide enough for the ten choices in one row; narrower keeps the two drop-downs (14/12). The same
+ * 1024 px line as the phone layout (`panels.ts`): on a tablet the ten icons were spread across the
+ * whole toolbar, so small screens get the grouped drop-downs (16/12).
+ */
+const ROW_QUERY = '(min-width: 1024px)';
 /** How long a hover-opened thing waits after the pointer leaves, so crossing a gap does not close it. */
 const HOVER_CLOSE_MS = 220;
 
@@ -152,8 +156,8 @@ function webglAvailable(): boolean {
  *
  * **One row (14/12).** On a window wide enough (`ROW_QUERY`), View mode and Elevations are no longer
  * drop-downs: their ten choices sit in the toolbar as two icon groups, so one click does the job and the
- * view mode in effect is visible without opening anything (`aria-pressed`). On a phone there is no room,
- * so the two drop-downs stay; with a mouse they open on hover. Anything folded opens on hover too: the
+ * view mode in effect is visible without opening anything (`aria-pressed`). Below 1024 px (tablet and
+ * phone) the choices stay grouped in the two drop-downs; with a mouse they open on hover. Anything folded opens on hover too: the
  * folded toolbar shows its tools while the pointer is over the chevron, and a click pins it open.
  *
  * **Full screen** (05/12) is not in the toolbar: it is its own button at the stage's top-right corner,
@@ -438,12 +442,13 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
             id="g-tools-btn"
             className="g-stage-btn"
             aria-label={leftOpen ? 'Hide tools panel' : 'Show tools panel'}
+            title={leftOpen ? 'Hide tools panel' : 'Show tools panel'}
             aria-expanded={leftOpen}
             aria-controls="g-tools"
             onClick={() => (leftOpen ? closeTools() : openTools())}
           >
             <IconList />
-            Tools
+            <span className="g-stage-btn-label">Tools</span>
           </button>
         ) : null}
       </div>

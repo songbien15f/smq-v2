@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GuestBuildingTypeSpec, GuestDesignInput } from '@sq/core/domain';
 import { nationalMobile } from '../mobile';
 import { contactStarted, contactValid, updateContact, chooseType, useGuest, type ContactDraft, type GuestStep } from '../store';
@@ -9,6 +9,7 @@ import { guestDesignFromType } from '@sq/core/domain';
 import { AddressPanel } from './AddressPanel';
 import { SentRequests } from './SentRequests';
 import { TypeCard } from './TypeCard';
+import { preload3d } from '../preload3d';
 import { IconChevronRight } from './icons';
 
 type TypesState =
@@ -37,6 +38,8 @@ type TypesState =
  */
 
 const MOBILE_HINT = '0412 345 678';
+/** How many cards the Guest page offers today; only shapes the loading placeholder. */
+const TYPE_PLACEHOLDERS = 6;
 
 export function StartPanel({
   types,
@@ -287,6 +290,9 @@ function TypePanel({
   const dialog = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState<GuestBuildingTypeSpec | null>(null);
   const selectedId = design?.typeId ?? null;
+  useEffect(() => {
+    if (selectedId !== null) preload3d();
+  }, [selectedId]);
 
   const pick = (type: GuestBuildingTypeSpec) => {
     if (design === null || design.typeId === type.id || types.status !== 'ready') {
@@ -303,7 +309,22 @@ function TypePanel({
   };
 
   if (types.status === 'loading') {
-    return <p className="g-panel-lead">Loading building types…</p>;
+    // Placeholder cards the same shape as the real ones, so the sections below don't jump when
+    // the list arrives (the one-line message caused a 0.26 layout shift on a phone).
+    return (
+      <div className="g-type-grid" role="status" aria-label="Loading building types">
+        {Array.from({ length: TYPE_PLACEHOLDERS }, (_, i) => (
+          <div key={i} className="g-type-card g-type-skeleton" aria-hidden="true">
+            <span className="g-type-icon" />
+            <span className="g-type-text">
+              <span className="g-skel-line g-skel-name" />
+              <span className="g-skel-line" />
+              <span className="g-skel-line g-skel-short" />
+            </span>
+          </div>
+        ))}
+      </div>
+    );
   }
   if (types.status === 'failed') {
     return (
