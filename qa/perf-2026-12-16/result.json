@@ -1,0 +1,178 @@
+{
+ "desktop(1440x900)": {
+  "start": {
+   "median": {
+    "ttfb": 9,
+    "fcp": 152,
+    "lcp": 312,
+    "cls": 0.0006,
+    "tbt": 18,
+    "longTasks": 3
+   },
+   "jsKB": 885,
+   "jsGzKB": 268,
+   "requests": 20,
+   "lcpEl": "H1.",
+   "shifts": [
+    [
+     549,
+     0.0006,
+     "NAV.g-nav"
+    ]
+   ],
+   "all": [
+    [
+     1332,
+     1360,
+     0.0006,
+     39
+    ],
+    [
+     152,
+     312,
+     0.0039,
+     23
+    ],
+    [
+     164,
+     316,
+     0.0006,
+     14
+    ],
+    [
+     148,
+     300,
+     0.0006,
+     0
+    ],
+    [
+     148,
+     308,
+     0.0006,
+     18
+    ]
+   ]
+  },
+  "design": {
+   "canvasMs": 2071,
+   "lazyJsKB": 0,
+   "lazyJsGzKB": 0,
+   "longTasks": [
+    [
+     3511,
+     1022
+    ],
+    [
+     4533,
+     558
+    ]
+   ],
+   "heapMB": 16
+  },
+  "frame": {
+   "idle": {
+    "fps": 144,
+    "p95FrameMs": 7,
+    "worstFrameMs": 7
+   },
+   "orbit": {
+    "fps": 144,
+    "p95FrameMs": 7,
+    "worstFrameMs": 14
+   },
+   "zoom": {
+    "fps": 144,
+    "p95FrameMs": 7,
+    "worstFrameMs": 7
+   },
+   "canvas": "1390x688"
+  }
+ },
+ "mobile(390, CPU x4, 1.6Mbps/150ms)": {
+  "start": {
+   "median": {
+    "ttfb": 156,
+    "fcp": 1012,
+    "lcp": 1168,
+    "cls": 0,
+    "tbt": 625,
+    "longTasks": 4
+   },
+   "jsKB": 885,
+   "jsGzKB": 268,
+   "requests": 20,
+   "lcpEl": "H1.",
+   "shifts": [],
+   "all": [
+    [
+     992,
+     1152,
+     0,
+     625
+    ],
+    [
+     1032,
+     1184,
+     0,
+     590
+    ],
+    [
+     1012,
+     1168,
+     0,
+     845
+    ],
+    [
+     988,
+     1148,
+     0,
+     573
+    ],
+    [
+     1192,
+     1360,
+     0,
+     804
+    ]
+   ]
+  },
+  "design": {
+   "canvasMs": 1564,
+   "lazyJsKB": 0,
+   "lazyJsGzKB": 0,
+   "longTasks": [
+    [
+     6790,
+     266
+    ],
+    [
+     7374,
+     525
+    ],
+    [
+     7900,
+     381
+    ]
+   ],
+   "heapMB": 18
+  },
+  "frame": {
+   "idle": {
+    "fps": 144,
+    "p95FrameMs": 7,
+    "worstFrameMs": 8
+   },
+   "orbit": {
+    "fps": 88,
+    "p95FrameMs": 14,
+    "worstFrameMs": 28
+   },
+   "zoom": {
+    "fps": 116,
+    "p95FrameMs": 21,
+    "worstFrameMs": 21
+   },
+   "canvas": "356x320"
+  }
+ }
+}

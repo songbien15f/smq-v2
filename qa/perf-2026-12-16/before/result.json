@@ -1,0 +1,196 @@
+{
+ "desktop(1440x900)": {
+  "start": {
+   "median": {
+    "ttfb": 12,
+    "fcp": 172,
+    "lcp": 328,
+    "cls": 0.0627,
+    "tbt": 34,
+    "longTasks": 3
+   },
+   "jsKB": 884,
+   "jsGzKB": 268,
+   "requests": 20,
+   "lcpEl": "H1.",
+   "shifts": [
+    [
+     473,
+     0.0006,
+     "NAV.g-nav"
+    ]
+   ],
+   "all": [
+    [
+     824,
+     844,
+     0.0006,
+     34
+    ],
+    [
+     168,
+     328,
+     0.0627,
+     32
+    ],
+    [
+     152,
+     304,
+     0.0627,
+     16
+    ],
+    [
+     172,
+     328,
+     0.0646,
+     61
+    ],
+    [
+     216,
+     384,
+     0.0627,
+     57
+    ]
+   ]
+  },
+  "design": {
+   "canvasMs": 2477,
+   "lazyJsKB": 953,
+   "lazyJsGzKB": 254,
+   "longTasks": [
+    [
+     3166,
+     57
+    ],
+    [
+     3325,
+     119
+    ],
+    [
+     3532,
+     1257
+    ],
+    [
+     4790,
+     694
+    ]
+   ],
+   "heapMB": 15
+  },
+  "frame": {
+   "idle": {
+    "fps": 144,
+    "p95FrameMs": 7,
+    "worstFrameMs": 7
+   },
+   "orbit": {
+    "fps": 137,
+    "p95FrameMs": 8,
+    "worstFrameMs": 21
+   },
+   "zoom": {
+    "fps": 138,
+    "p95FrameMs": 8,
+    "worstFrameMs": 14
+   },
+   "canvas": "1390x688"
+  }
+ },
+ "mobile(390, CPU x4, 1.6Mbps/150ms)": {
+  "start": {
+   "median": {
+    "ttfb": 156,
+    "fcp": 1132,
+    "lcp": 1320,
+    "cls": 0.2597,
+    "tbt": 843,
+    "longTasks": 3
+   },
+   "jsKB": 884,
+   "jsGzKB": 268,
+   "requests": 20,
+   "lcpEl": "H1.",
+   "shifts": [
+    [
+     3380,
+     0.2597,
+     "SECTION.g-start-section"
+    ]
+   ],
+   "all": [
+    [
+     1060,
+     1236,
+     0.2597,
+     731
+    ],
+    [
+     1180,
+     1360,
+     0.2597,
+     843
+    ],
+    [
+     1088,
+     1252,
+     0.2597,
+     809
+    ],
+    [
+     1200,
+     1408,
+     0.2597,
+     1073
+    ],
+    [
+     1132,
+     1320,
+     0.2597,
+     872
+    ]
+   ]
+  },
+  "design": {
+   "canvasMs": 3908,
+   "lazyJsKB": 953,
+   "lazyJsGzKB": 254,
+   "longTasks": [
+    [
+     7166,
+     423
+    ],
+    [
+     9088,
+     441
+    ],
+    [
+     9598,
+     772
+    ],
+    [
+     10371,
+     594
+    ]
+   ],
+   "heapMB": 18
+  },
+  "frame": {
+   "idle": {
+    "fps": 144,
+    "p95FrameMs": 7,
+    "worstFrameMs": 14
+   },
+   "orbit": {
+    "fps": 59,
+    "p95FrameMs": 28,
+    "worstFrameMs": 42
+   },
+   "zoom": {
+    "fps": 118,
+    "p95FrameMs": 14,
+    "worstFrameMs": 21
+   },
+   "canvas": "356x320"
+  }
+ }
+}

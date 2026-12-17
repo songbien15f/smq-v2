@@ -1,0 +1,350 @@
+{
+ "320": {
+  "start": {
+   "controls": 18,
+   "small": [],
+   "noName": [
+    "a.g-logo \"\""
+   ],
+   "noLabel": [],
+   "imgsNoAlt": [],
+   "fontUnder12": [],
+   "hscroll": false,
+   "lowContrast": [],
+   "lang": "en-AU",
+   "title": "Design your shed and get a quote — Smart Solutions Australia",
+   "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5"
+  },
+  "focus": [
+   "a \"\" outline=3px shadow=false",
+   "button \"Sign in\" outline=3px shadow=false",
+   "button \"1StartStart, needs a\" outline=3px shadow=false",
+   "button \"GarageA gable-roof g\" outline=3px shadow=false",
+   "button \"Industrial BuildingA\" outline=3px shadow=false",
+   "button \"Riding ArenaA wide-s\" outline=3px shadow=false",
+   "button \"Aircraft HangarA tal\" outline=3px shadow=false",
+   "button \"CarportAn open gable\" outline=3px shadow=false"
+  ],
+  "design": {
+   "controls": 66,
+   "small": [
+    "textarea#g-assistant-input.g-input \"\" 156x44",
+    "button.g-mic-btn \"Speak your request\" 44x44",
+    "button.g-btn \"Send\" 72x44"
+   ],
+   "noName": [
+    "a.g-logo \"\""
+   ],
+   "noLabel": [],
+   "imgsNoAlt": [],
+   "fontUnder12": [],
+   "hscroll": false,
+   "lowContrast": [],
+   "lang": "en-AU",
+   "title": "Design your shed and get a quote — Smart Solutions Australia",
+   "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5"
+  },
+  "toolbarRows": {
+   "rows": 2,
+   "barW": 288,
+   "btns": [
+    "2D plan:46",
+    "3D model:46",
+    "View mode:50",
+    "Elevations:50",
+    "Dimensions:44",
+    "Reset view:44",
+    "Show tools p:44"
+   ]
+  },
+  "fabCovers": []
+ },
+ "390": {
+  "start": {
+   "controls": 18,
+   "small": [],
+   "noName": [
+    "a.g-logo \"\""
+   ],
+   "noLabel": [],
+   "imgsNoAlt": [],
+   "fontUnder12": [],
+   "hscroll": false,
+   "lowContrast": [],
+   "lang": "en-AU",
+   "title": "Design your shed and get a quote — Smart Solutions Australia",
+   "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5"
+  },
+  "focus": [
+   "a \"\" outline=3px shadow=false",
+   "button \"Sign in\" outline=3px shadow=false",
+   "button \"1StartStart, needs a\" outline=3px shadow=false",
+   "button \"GarageA gable-roof g\" outline=3px shadow=false",
+   "button \"Industrial BuildingA\" outline=3px shadow=false",
+   "button \"Riding ArenaA wide-s\" outline=3px shadow=false",
+   "button \"Aircraft HangarA tal\" outline=3px shadow=false",
+   "button \"CarportAn open gable\" outline=3px shadow=false"
+  ],
+  "design": {
+   "controls": 66,
+   "small": [],
+   "noName": [
+    "a.g-logo \"\""
+   ],
+   "noLabel": [],
+   "imgsNoAlt": [],
+   "fontUnder12": [],
+   "hscroll": false,
+   "lowContrast": [],
+   "lang": "en-AU",
+   "title": "Design your shed and get a quote — Smart Solutions Australia",
+   "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5"
+  },
+  "toolbarRows": {
+   "rows": 1,
+   "barW": 343,
+   "btns": [
+    "2D plan:46",
+    "3D model:46",
+    "View mode:50",
+    "Elevations:50",
+    "Dimensions:44",
+    "Reset view:44",
+    "Show tools p:44"
+   ]
+  },
+  "fabCovers": []
+ },
+ "768": {
+  "start": {
+   "controls": 18,
+   "small": [],
+   "noName": [
+    "a.g-logo \"\""
+   ],
+   "noLabel": [],
+   "imgsNoAlt": [],
+   "fontUnder12": [],
+   "hscroll": false,
+   "lowContrast": [],
+   "lang": "en-AU",
+   "title": "Design your shed and get a quote — Smart Solutions Australia",
+   "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5"
+  },
+  "focus": [
+   "a \"\" outline=3px shadow=false",
+   "button \"Sign in\" outline=3px shadow=false",
+   "button \"1StartStart, needs a\" outline=3px shadow=false",
+   "button \"GarageA gable-roof g\" outline=3px shadow=false",
+   "button \"Industrial BuildingA\" outline=3px shadow=false",
+   "button \"Riding ArenaA wide-s\" outline=3px shadow=false",
+   "button \"Aircraft HangarA tal\" outline=3px shadow=false",
+   "button \"CarportAn open gable\" outline=3px shadow=false"
+  ],
+  "design": {
+   "controls": 68,
+   "small": [],
+   "noName": [
+    "a.g-logo \"\""
+   ],
+   "noLabel": [],
+   "imgsNoAlt": [],
+   "fontUnder12": [],
+   "hscroll": false,
+   "lowContrast": [],
+   "lang": "en-AU",
+   "title": "Design your shed and get a quote — Smart Solutions Australia",
+   "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5"
+  },
+  "toolbarRows": {
+   "rows": 1,
+   "barW": 403,
+   "btns": [
+    "2D plan:46",
+    "3D model:46",
+    "View mode:50",
+    "Elevations:50",
+    "Dimensions:44",
+    "Reset view:44",
+    "Hide 3D tool:44",
+    "Show tools p:44"
+   ]
+  },
+  "fabCovers": []
+ },
+ "1024": {
+  "start": {
+   "controls": 21,
+   "small": [
+    "button.g-btn \"Sign in\" 80x40"
+   ],
+   "noName": [
+    "a.g-logo \"\""
+   ],
+   "noLabel": [],
+   "imgsNoAlt": [],
+   "fontUnder12": [],
+   "hscroll": false,
+   "lowContrast": [],
+   "lang": "en-AU",
+   "title": "Design your shed and get a quote — Smart Solutions Australia",
+   "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5"
+  },
+  "focus": [
+   "a \"\" outline=3px shadow=false",
+   "a \"Home\" outline=3px shadow=false",
+   "a \"Projects\" outline=3px shadow=false",
+   "a \"Contact\" outline=3px shadow=false",
+   "button \"Sign in\" outline=3px shadow=false",
+   "button \"1StartStart, needs a\" outline=3px shadow=false",
+   "button \"GarageA gable-roof g\" outline=3px shadow=false",
+   "button \"Industrial BuildingA\" outline=3px shadow=false"
+  ],
+  "design": {
+   "controls": 43,
+   "small": [
+    "button.g-btn \"Sign in\" 80x40",
+    "button#g-view-2d.g-stage-tab \"2D plan\" 46x40",
+    "button#g-view-3d.g-stage-tab \"3D model\" 46x40",
+    "button.g-stage-btn \"Full\" 36x34",
+    "button.g-stage-btn \"No roof\" 36x34",
+    "button.g-stage-btn \"No wall\" 36x34",
+    "button.g-stage-btn \"No options\" 36x34",
+    "button.g-stage-btn \"Frame\" 36x34",
+    "button.g-stage-btn \"Front\" 36x34",
+    "button.g-stage-btn \"Left\" 36x34",
+    "button.g-stage-btn \"Back\" 36x34",
+    "button.g-stage-btn \"Right\" 36x34",
+    "button.g-stage-btn \"Plan (top)\" 36x34",
+    "button.g-stage-btn \"Dimensions\" 40x40",
+    "button.g-stage-btn \"Reset view\" 40x40",
+    "button#g-stage-collapse.g-stage-btn \"Hide 3D tools\" 32x40",
+    "button.g-check-chip \"Design check — Nothing to flag\" 148x32",
+    "button.g-suggest-toggle \"Hide suggestions\" 48x32",
+    "button.g-chip-ask \"Add a side access door\" 161x32",
+    "button.g-chip-ask \"Add a window on the back\" 178x32",
+    "button.g-chip-ask \"Make it 7 metres wide\" 152x32",
+    "button.g-chip-ask \"Add another bay to make it lon\" 221x32",
+    "textarea#g-assistant-input.g-input \"\" 236x40",
+    "button.g-btn \"Send\" 72x40"
+   ],
+   "noName": [
+    "a.g-logo \"\""
+   ],
+   "noLabel": [],
+   "imgsNoAlt": [],
+   "fontUnder12": [],
+   "hscroll": false,
+   "lowContrast": [],
+   "lang": "en-AU",
+   "title": "Design your shed and get a quote — Smart Solutions Australia",
+   "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5"
+  },
+  "toolbarRows": {
+   "rows": 1,
+   "barW": 615,
+   "btns": [
+    "2D plan:46",
+    "3D model:46",
+    "Full:36",
+    "No roof:36",
+    "No wall:36",
+    "No options:36",
+    "Frame:36",
+    "Front:36",
+    "Left:36",
+    "Back:36",
+    "Right:36",
+    "Plan (top):36",
+    "Dimensions:40",
+    "Reset view:40",
+    "Hide 3D tool:32"
+   ]
+  },
+  "fabCovers": []
+ },
+ "1440": {
+  "start": {
+   "controls": 21,
+   "small": [
+    "button.g-btn \"Sign in\" 80x40"
+   ],
+   "noName": [
+    "a.g-logo \"\""
+   ],
+   "noLabel": [],
+   "imgsNoAlt": [],
+   "fontUnder12": [],
+   "hscroll": false,
+   "lowContrast": [],
+   "lang": "en-AU",
+   "title": "Design your shed and get a quote — Smart Solutions Australia",
+   "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5"
+  },
+  "focus": [
+   "a \"\" outline=3px shadow=false",
+   "a \"Home\" outline=3px shadow=false",
+   "a \"Projects\" outline=3px shadow=false",
+   "a \"Contact\" outline=3px shadow=false",
+   "button \"Sign in\" outline=3px shadow=false",
+   "button \"1StartStart, needs a\" outline=3px shadow=false",
+   "button \"GarageA gable-roof g\" outline=3px shadow=false",
+   "button \"Industrial BuildingA\" outline=3px shadow=false"
+  ],
+  "design": {
+   "controls": 34,
+   "small": [
+    "button.g-btn \"Sign in\" 80x40",
+    "button#g-view-2d.g-stage-tab \"2D plan\" 46x40",
+    "button#g-view-3d.g-stage-tab \"3D model\" 46x40",
+    "button.g-stage-btn \"Full\" 36x34",
+    "button.g-stage-btn \"No roof\" 36x34",
+    "button.g-stage-btn \"No wall\" 36x34",
+    "button.g-stage-btn \"No options\" 36x34",
+    "button.g-stage-btn \"Frame\" 36x34",
+    "button.g-stage-btn \"Front\" 36x34",
+    "button.g-stage-btn \"Left\" 36x34",
+    "button.g-stage-btn \"Back\" 36x34",
+    "button.g-stage-btn \"Right\" 36x34",
+    "button.g-stage-btn \"Plan (top)\" 36x34",
+    "button.g-stage-btn \"Dimensions\" 40x40",
+    "button.g-stage-btn \"Reset view\" 40x40",
+    "button#g-stage-collapse.g-stage-btn \"Hide 3D tools\" 32x40",
+    "button.g-check-chip \"Design check — Nothing to flag\" 148x32"
+   ],
+   "noName": [
+    "a.g-logo \"\""
+   ],
+   "noLabel": [],
+   "imgsNoAlt": [],
+   "fontUnder12": [],
+   "hscroll": false,
+   "lowContrast": [],
+   "lang": "en-AU",
+   "title": "Design your shed and get a quote — Smart Solutions Australia",
+   "viewportMeta": "width=device-width, initial-scale=1, maximum-scale=5"
+  },
+  "toolbarRows": {
+   "rows": 1,
+   "barW": 615,
+   "btns": [
+    "2D plan:46",
+    "3D model:46",
+    "Full:36",
+    "No roof:36",
+    "No wall:36",
+    "No options:36",
+    "Frame:36",
+    "Front:36",
+    "Left:36",
+    "Back:36",
+    "Right:36",
+    "Plan (top):36",
+    "Dimensions:40",
+    "Reset view:40",
+    "Hide 3D tool:32"
+   ]
+  },
+  "fabCovers": []
+ }
+}
