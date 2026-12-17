@@ -111,6 +111,28 @@ export const OPS_SCHEMA = {
   },
 } as const;
 
+/** At most this many choices under one reply, each at most `SUGGESTION_MAX_CHARS` long. */
+export const SUGGESTIONS_MAX = 4;
+export const SUGGESTION_MAX_CHARS = 80;
+
+/**
+ * The model's `suggestions`, made safe to show as buttons: strings only, trimmed, no blanks or
+ * repeats, cut to the caps above. Anything else (missing, not a list) is "no choices".
+ */
+export function cleanSuggestions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const text = item.trim().replace(/\s+/g, ' ');
+    if (text === '' || text.length > SUGGESTION_MAX_CHARS) continue;
+    if (out.some((seen) => seen.toLowerCase() === text.toLowerCase())) continue;
+    out.push(text);
+    if (out.length === SUGGESTIONS_MAX) break;
+  }
+  return out;
+}
+
 /** The full reply schema as OpenAI's Structured Outputs wants it: a name, `strict`, and the schema. */
 export const REPLY_JSON_SCHEMA = {
   name: 'guest_assistant_reply',
@@ -118,7 +140,7 @@ export const REPLY_JSON_SCHEMA = {
   schema: {
     type: 'object',
     additionalProperties: false,
-    required: ['message', 'ops', 'needsConfirm'],
+    required: ['message', 'ops', 'needsConfirm', 'suggestions'],
     properties: {
       message: {
         type: 'string',
@@ -131,6 +153,13 @@ export const REPLY_JSON_SCHEMA = {
           'True when the change removes two or more openings, replaces the whole design, or resizes the building enough that openings move. The page asks the guest first.',
       },
       ops: OPS_SCHEMA,
+      suggestions: {
+        type: 'array',
+        maxItems: SUGGESTIONS_MAX,
+        items: { type: 'string' },
+        description:
+          'Choices the guest can click instead of typing, written as the guest would say them ("Put it on the back wall"). Give 2 to 4 when the request has several reasonable answers or you asked a question; otherwise an empty list.',
+      },
     },
   },
 } as const;
@@ -139,6 +168,8 @@ export interface ModelReply {
   message: string;
   ops: unknown[];
   needsConfirm: boolean;
+  /** Clickable choices (17/12). Absent from an older provider answer; `cleanSuggestions` reads it. */
+  suggestions?: string[];
 }
 
 /**

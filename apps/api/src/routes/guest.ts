@@ -539,6 +539,7 @@ export function registerGuest(
       design: outcome.design,
       failures: outcome.failures,
       needsConfirm: outcome.needsConfirm,
+      suggestions: outcome.suggestions,
     });
   });
 

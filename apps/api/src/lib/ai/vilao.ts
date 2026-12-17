@@ -29,6 +29,7 @@
 
 import {
   REPLY_JSON_SCHEMA,
+  cleanSuggestions,
   REPAIR_JSON_SCHEMA,
   REPAIR_MAX_CHARS,
   type CompletionResult,
@@ -131,11 +132,16 @@ async function completeReply(
   if (typeof parsed !== 'object' || parsed === null) {
     return { ok: false, kind: 'invalid', reason: 'the model answered with a non-object' };
   }
-  const shape = parsed as { message?: unknown; ops?: unknown; needsConfirm?: unknown };
+  const shape = parsed as { message?: unknown; ops?: unknown; needsConfirm?: unknown; suggestions?: unknown };
   if (typeof shape.message !== 'string' || !Array.isArray(shape.ops) || typeof shape.needsConfirm !== 'boolean') {
     return { ok: false, kind: 'invalid', reason: 'the model answer is missing message, ops or needsConfirm' };
   }
-  const reply: ModelReply = { message: shape.message, ops: shape.ops, needsConfirm: shape.needsConfirm };
+  const reply: ModelReply = {
+    message: shape.message,
+    ops: shape.ops,
+    needsConfirm: shape.needsConfirm,
+    suggestions: cleanSuggestions(shape.suggestions),
+  };
   return { ok: true, reply };
 }
 

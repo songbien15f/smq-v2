@@ -152,6 +152,11 @@ export interface GuestAssistantTurnResponse {
   needsConfirm: boolean;
   /** True when the assistant is switched off or out of quota: the page shows its "unavailable" strip. */
   unavailable?: boolean;
+  /**
+   * Choices to show as buttons under the reply (17/12). A click sends the words as the guest's next
+   * message. Absent from an older API: treat as none.
+   */
+  suggestions?: string[];
 }
 
 /* ---------------------------------------------------------------- voice (STT, plan 2026-11-22) */

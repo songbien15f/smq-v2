@@ -36,7 +36,7 @@
  * `invalid`, which *is* worth another provider.
  */
 
-import { REPLY_JSON_SCHEMA, REPAIR_JSON_SCHEMA, REPAIR_MAX_CHARS, bareSchema, geminiSchema } from './schemas.js';
+import { REPLY_JSON_SCHEMA, REPAIR_JSON_SCHEMA, cleanSuggestions, REPAIR_MAX_CHARS, bareSchema, geminiSchema } from './schemas.js';
 import type {
   AiProvider,
   CallOptions,
@@ -246,11 +246,15 @@ async function completeReply(
   if (typeof parsed !== 'object' || parsed === null) {
     return { ok: false, kind: 'invalid', reason: 'gemini answered with a non-object', usage };
   }
-  const shape = parsed as { message?: unknown; ops?: unknown; needsConfirm?: unknown };
+  const shape = parsed as { message?: unknown; ops?: unknown; needsConfirm?: unknown; suggestions?: unknown };
   if (typeof shape.message !== 'string' || !Array.isArray(shape.ops) || typeof shape.needsConfirm !== 'boolean') {
     return { ok: false, kind: 'invalid', reason: 'gemini answer is missing message, ops or needsConfirm', usage };
   }
-  return { ok: true, reply: { message: shape.message, ops: shape.ops, needsConfirm: shape.needsConfirm }, usage };
+  return {
+    ok: true,
+    reply: { message: shape.message, ops: shape.ops, needsConfirm: shape.needsConfirm, suggestions: cleanSuggestions(shape.suggestions) },
+    usage,
+  };
 }
 
 async function repairTranscript(

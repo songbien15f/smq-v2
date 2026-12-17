@@ -44,6 +44,7 @@ import {
 export { bayOfSideOpening } from '@sq/core/domain';
 import { guestOpSchema, type GuestAssistantTurnRequest, type GuestOpWire } from '@sq/contracts';
 import { anyProviderConfigured, completeReply, type AiConfig } from './ai/index.js';
+import { cleanSuggestions } from './ai/schemas.js';
 import { consume } from './rateLimit.js';
 
 /** Anonymous visitor cookie. HttpOnly: the page never needs to read it. */
@@ -239,9 +240,11 @@ You MUST NOT:
 When the guest asks for something outside your scope, say in one sentence that you can only help
 with the design on this page, and that the estimator can cover the rest if they write it in the
 "Additional Request" box. Do not answer the out-of-scope part, even partly.
+A vague request about the building itself ("make it bigger", "change the door", "a different
+colour") is NOT out of scope: ask which one they mean, in one short question, and offer the choices.
 
 The reply must be a single JSON object of the form
-{"message": string, "ops": [...], "needsConfirm": boolean}.
+{"message": string, "ops": [...], "needsConfirm": boolean, "suggestions": [string]}.
 Use only these operations, and only with the values the building type allows. Write each one
 exactly in this shape — these key names and no others (never "value", "width" for a span, or "metres"):
 {"op":"setSpan","mm":9000}
@@ -298,7 +301,14 @@ do not ask "shall I?". The page has an Undo button. Ask a question only when you
 opening they mean (two of the same kind and no wall or number given), and then change nothing.
 Change only what the visitor asked for: "make it 9 metres wide" is one setSpan and nothing else.
 Only say a change is done if it is in "ops"; if you cannot make it, say so and put nothing in "ops".
-Always set needsConfirm false: changes apply at once and the visitor has Undo.`;
+Always set needsConfirm false: changes apply at once and the visitor has Undo.
+CHOICES ("suggestions"): the page shows each one as a button; a click sends its words as the
+visitor's next message, and the visitor can still type instead. When the request has several
+reasonable answers (which wall, which size, which colour, which door) or you ask a question, give 2 to
+4 short choices, each a complete instruction in the visitor's own voice that you could act on alone
+("Put the window on the back wall", "Make it 3 m wide"), never "Yes"/"No" or "Option 1". Offer only
+choices the building allows (respect the wind bracing, bay and size limits). When you made the change
+and nothing is left to decide, send an empty list. Never a price, never anything outside the design.`;
 
 /**
  * Where an opening sits, for the model: its left edge from the wall's start, the wall's length, and
@@ -486,6 +496,8 @@ export type TurnOutcome =
       design: GuestDesignInput;
       failures: { index: number; reason: string }[];
       needsConfirm: boolean;
+      /** Choices the guest can click instead of typing (17/12); empty when nothing is left to decide. */
+      suggestions: string[];
     };
 
 /**
@@ -764,6 +776,14 @@ export async function runAssistantTurn(
       ? ` A window would fit on the ${rehomed.freeWalls.join(' or ')} wall — ask me to put it there.`
       : '';
   const guarded = guardMessage(`${honest}${hint}`);
+  /*
+   * The guest named a wall with no room: the walls that have room become buttons, ahead of the
+   * model's own choices. Every choice passes the same money/internals guard as the message.
+   */
+  const wallChoices = rehomed.moved.length === 0 ? rehomed.freeWalls.map((wall) => `Put the window on the ${wall} wall`) : [];
+  const suggestions = cleanSuggestions([...wallChoices, ...(reply.suggestions ?? [])]).filter(
+    (choice) => !mentionsMoney(choice) && !mentionsInternals(choice),
+  );
 
   await recordTurn(db, input.sessionId, 'guest', redact(input.request.message));
   await recordTurn(db, input.sessionId, 'assistant', redact(guarded.message));
@@ -785,6 +805,7 @@ export async function runAssistantTurn(
     design: result.design,
     failures: result.failures,
     needsConfirm,
+    suggestions,
   };
 }
 

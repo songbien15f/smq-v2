@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { GuestOpWire } from '@sq/contracts';
 import type { GuestBuildingTypeSpec, GuestDesignInput } from '@sq/core/domain';
 import { useGuest } from '../store';
@@ -265,10 +265,20 @@ function AssistantPanelBody({
                       ))}
                     </ul>
                   )}
+                  {i === turns.length - 1 && !busy && pending === null ? (
+                    <Choices choices={turn.choices} onPick={send} />
+                  ) : null}
                   {i === 0 ? null : <ReplyButton index={i} />}
                 </li>
               ) : (
-                <ChangeCard key={i} turn={turn} index={i} />
+                <ChangeCard
+                  key={i}
+                  turn={turn}
+                  index={i}
+                  choices={i === turns.length - 1 && !busy && pending === null ? (
+                    <Choices choices={turn.choices} onPick={send} />
+                  ) : null}
+                />
               ),
             )}
 
@@ -361,7 +371,32 @@ function ReplyButton({ index }: { index: number }) {
 }
 
 /** One applied change set: what moved, Undo, "View on plan", Reply. */
-function ChangeCard({ turn, index }: { turn: Extract<AssistantTurn, { kind: 'change' }>; index: number }) {
+/**
+ * The assistant's choices as buttons (17/12): a click sends the words as the guest's own message, the
+ * same as typing them. Only the newest reply carries them, so an old question cannot be answered twice.
+ */
+function Choices({ choices, onPick }: { choices: string[] | undefined; onPick: (text: string) => void }) {
+  if (choices === undefined || choices.length === 0) return null;
+  return (
+    <div className="g-msg-choices" role="group" aria-label="Suggested replies">
+      {choices.map((choice) => (
+        <button key={choice} type="button" className="g-chip-ask" onClick={() => onPick(choice)}>
+          {choice}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ChangeCard({
+  turn,
+  index,
+  choices = null,
+}: {
+  turn: Extract<AssistantTurn, { kind: 'change' }>;
+  index: number;
+  choices?: ReactNode;
+}) {
   const lines = turn.lines ?? turn.ops.map(describeOp);
   return (
     <li className="g-msg g-msg-assistant">
@@ -403,6 +438,7 @@ function ChangeCard({ turn, index }: { turn: Extract<AssistantTurn, { kind: 'cha
         </div>
       </div>
       <ReplyButton index={index} />
+      {choices}
     </li>
   );
 }

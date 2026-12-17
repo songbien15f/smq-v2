@@ -49,6 +49,8 @@ export type AssistantTurn =
       failed?: string[];
       /** The earlier message this one answers, as the guest saw it quoted (05/12). */
       replyTo?: string;
+      /** The assistant's clickable choices (17/12); shown only under the newest turn. */
+      choices?: string[];
     }
   | {
       kind: 'change';
@@ -61,6 +63,8 @@ export type AssistantTurn =
        * "AI fix" (05/12). When present the card shows these instead of describing `ops`.
        */
       lines?: string[];
+      /** The assistant's clickable choices (17/12); shown only under the newest turn. */
+      choices?: string[];
     };
 
 /** The message the composer is replying to: its place in the thread and the words it quotes. */
@@ -263,15 +267,19 @@ export async function sendToAssistant(
     return;
   }
 
+  // An older API sends no list: no buttons.
+  const choices = (answer.suggestions ?? []).filter((c) => typeof c === 'string' && c.trim() !== '').slice(0, 4);
+  const withChoices = choices.length > 0 ? { choices } : {};
   if (answer.ops.length > 0) {
     applyAssistantDesign(answer.design as GuestDesignInput);
-    addTurn({ kind: 'change', text: answer.message, ops: answer.ops, failures: answer.failures, undone: false });
+    addTurn({ kind: 'change', text: answer.message, ops: answer.ops, failures: answer.failures, undone: false, ...withChoices });
   } else {
     addTurn({
       kind: 'message',
       role: 'assistant',
       text: answer.message,
       ...(answer.failures.length > 0 ? { failed: answer.failures.map((f) => f.reason) } : {}),
+      ...withChoices,
     });
   }
 }
