@@ -27,4 +27,4 @@ Nhóm khung thép (sau):
 PYTHONIOENCODING=utf-8 python qa/guest-3d-cad-2026-12/report_pdf.py
 ```
 
-Nếu PDF cũ đang mở trong trình xem, script ghi ra `2026-12-11-guest-3d-cad-moi.pdf`. Đóng trình xem rồi chạy lại thì file gốc được ghi đè.
+Nếu PDF cũ đang mở trong trình xem, script ghi ra `2026-12-11-guest-3d-cad.pdf`. Đóng trình xem rồi chạy lại thì file gốc được ghi đè.
