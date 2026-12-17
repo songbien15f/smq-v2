@@ -48,8 +48,10 @@ export type Vec3 = [number, number, number];
  *
  * `galvanised` is the structural steel (frame, purlins, girts, bracing): a matt zinc that shows its own
  * light colour, where `metal` is polished hardware that mostly mirrors the room (04/12, reference photos).
+ * `plastic` is the PVC downpipe: no metalness at all, so white reads as white (17/12 — at `metal` it
+ * mirrored the grey room and the customer saw a grey pipe).
  */
-export type PartFinish = 'sheet' | 'door' | 'trim' | 'metal' | 'galvanised' | 'glass' | 'concrete';
+export type PartFinish = 'sheet' | 'door' | 'trim' | 'metal' | 'galvanised' | 'glass' | 'concrete' | 'plastic';
 
 /** One piece of hardware. */
 export interface OpeningPart {

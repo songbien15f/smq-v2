@@ -1464,7 +1464,7 @@ trước/sau `docs/reports/2026-12-11-guest-3d-cad.md`. Chỉ hình 3D và dữ 
 | 5 | Máng xối 3 mặt 150/150/100, dày 1, có nắp đầu. Mái chìa 50 | KNOWN-DEVIATIONS dòng 83 |
 | 6 | Tôn tường đứng ngoài mép slab (`WALL_SHEET_DEPTH`, `WALL_SKIRT` −50). `FRAME_LINE = 100` tính từ mép slab. Góc tường đổ ra 50 | `walls.ts`, `structure3d.ts` |
 | 7 | Cột C 200 × 100 × 20 × 2, vẽ 3 tấm, `FRAME_Z_INSET = 150`. Girt top-hat 98 × 100. Eave dùng Cee, thay hàng purlin mái hiên. Bỏ hàng girt đầu hồi trên cùng khi có ≥ 2 hàng. Bỏ gusset | KNOWN-DEVIATIONS dòng 84–85 |
-| 8 | Hai hàng girt đầu hồi song song kèo (`girt-gable-1/2`): hàng 1 cách mặt dưới tôn mái `GABLE_GIRT_TOP = 150`, hai dải cách nhau thông thuỷ `GABLE_GIRT_STEP = 150`. Khung cửa cắt girt (`slopedGirtRuns`), mullion thì không | `structure3d.ts` |
+| 8 | Hàng xà gồ nóc là **2 thanh**, mỗi mái một thanh, tâm cách đỉnh `RIDGE_PURLIN_OFFSET = 150` đo dọc mặt dốc (FOR_DUY mục 4 "2 hàng girt cách đỉnh 150", đối chiếu ảnh Quotec 17/12). Tam giác đầu hồi **không có girt riêng**: girt tường đầu hồi dừng dưới kèo như tường hông. Girt top-hat vẽ đúng CAD: đế 100 (2 cánh 20) áp cột, đỉnh 30 hướng ra tôn, sâu 98 (`topHat`, `GIRT_BAND = 100`) | `structure3d.ts` |
 | 9 | Tôn mái có sóng thật (`RibbedRoof`, khi `ribbedWalls` bật — chỉ Guest). Ô **Roof sheeting** có 4 profile như tường; `building.roofProfile?` → `ShedConfig.roofProfile`; chưa chọn thì lấy profile của preset (Corro). Nhà 30 × 60 khi xoay đạt ~143 fps | `Shed3D.tsx`, `guest.ts`, `qa/guest-3d-cad-2026-12/perf.mjs` |
 
 Guest không hiện giá, nên chọn profile mái chỉ đổi hình 3D và dữ liệu gửi dealer. Sách giá không có

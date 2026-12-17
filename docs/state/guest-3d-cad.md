@@ -8,3 +8,5 @@ Xong: Task 0, 1, 2, 3 (flashing 1mm, corner/barge = angle 100x100x1, ridge 150 l
 Sau mỗi sửa core: `pnpm --filter @sq/core build` (app dùng dist); viewer3d: `pnpm --filter @sq/viewer3d build`.
 Đã commit và push (14/12): 37bc97d CAD, d95d797 girt, 317cd85 toolbar, ff04b6e carport.
 
+
+17/12 (sau): FOR_DUY muc 4 "2 hang girt cach dinh 150" = 2 XA GO NOC (doi chieu anh Quotec), khong phai girt dau hoi. Da bo girt-gable-1/2 + slopedGirtRuns; hang xa go noc = 2 thanh, tam cach dinh RIDGE_PURLIN_OFFSET=150 doc doc mai. Top-hat dung CAD giu nguyen. KNOWN-DEVIATIONS dong 89 (BOM khong doi). Report docs/reports/2026-12-17-ridge-purlins.md, PDF 2026-12-17-thay-doi-3d.pdf cap nhat. Chua commit.

@@ -95,13 +95,13 @@ export const FRAME_LINE = FRAME_GAP;
  */
 export const FRAME_Z_INSET = FRAME_LINE + COLUMN_FLANGE / 2;
 /**
- * The wall girt (spec R4): `topHat(GIRT_HAT_DEPTH, 100, 30, 20, 1)`, feet against the column's outer
- * face, crown towards the sheet. Drawn 98 deep, not 100, so its crown stops 1 mm short of the sheet's
+ * The wall girt (spec R4): `topHat(GIRT_HAT_DEPTH, 100, 30, 20, 1)`, its 100 base against the
+ * column's outer face, its 30 crown towards the sheet (as the CAD draws it, 17/12). Drawn 98 deep, not 100, so its crown stops 1 mm short of the sheet's
  * inner face and the two never share a plane (a render clearance, not a size).
  */
 export const GIRT_HAT_DEPTH = 98;
-/** The girt's full height on the wall: a 100 crown plus two 30 feet, mm. */
-export const GIRT_BAND = 160;
+/** The girt's full height on the wall: its 100 base, mm. */
+export const GIRT_BAND = 100;
 /*
  * Wall girt heights (client rule 14/12): the first row 200 above the slab, the second 2 100, then a
  * row every 1 200 up the wall until the next would reach the eave Cee (side walls) or the gable's own
@@ -121,10 +121,11 @@ export function wallGirtHeights(limit: number): number[] {
   return rows;
 }
 
-/** Gable girts (spec R19): the top row's band stops this far under the roof sheet, mm. */
-export const GABLE_GIRT_TOP = 150;
-/** Gable girts: the clear gap between the two rows' bands, mm (spec Q1 default). */
-export const GABLE_GIRT_STEP = 150;
+/**
+ * The two ridge purlins (client FOR_DUY item 4, "2 hàng girt cách đỉnh 150", read against the
+ * Quotec 3D on 17/12): each purlin's centre is this far from the apex, along the slope, mm.
+ */
+export const RIDGE_PURLIN_OFFSET = 150;
 /**
  * The slab's colour: concrete grey.
  *
@@ -866,7 +867,7 @@ export function gutterParts(shed: DimensionedShed, roof: RoofGeometry): Structur
           radius: DOWNPIPE_PVC_DIAMETER / 2,
           height: mouthY,
           color: DOWNPIPE_PVC_COLOR,
-          finish: 'metal',
+          finish: 'plastic',
         });
       }
     }
@@ -1739,14 +1740,18 @@ export function purlinAndGirtParts(
     });
     const eaveX = FRAME_LINE + GIRT_SECTION / 2;
     if (hasRidge(shed)) {
-      // Each slope carries its rows from the eave to the ridge, and the ridge row is shared.
+      /*
+       * Each slope carries its rows from the eave to the ridge. The ridge row is no single shared
+       * member any more (client FOR_DUY item 4, 17/12, as Quotec draws it): it is two purlins, one per
+       * slope, each centre `RIDGE_PURLIN_OFFSET` from the apex measured along the slope.
+       */
       const across = evenPositions(layout.purlinRows, eaveX, shed.span / 2);
+      const ridgeDx = RIDGE_PURLIN_OFFSET * Math.cos((shed.roofPitchDeg * Math.PI) / 180);
       for (const [index, dx] of across.entries()) {
         // Row 0 is the eave row, now the eave Cee (a single row is the ridge's, and stays).
         if (index === 0 && across.length > 1) continue;
-        for (const x of index === across.length - 1 ? [shed.span / 2] : [dx, shed.span - dx]) {
-          parts.push(purlin(x));
-        }
+        const x = index === across.length - 1 ? shed.span / 2 - ridgeDx : dx;
+        for (const at of [x, shed.span - x]) parts.push(purlin(at));
       }
     } else {
       // A skillion's rows step across the span from the low eave to the high one, on the rafter; the
@@ -1796,7 +1801,7 @@ export function purlinAndGirtParts(
   const lines = rafterLines(shed, roof);
   const rowsUnder = (limit: number): number[] => (layout.girtRows > 0 ? wallGirtHeights(limit) : []);
   /*
-   * A girt is a top-hat (spec R4): feet against the column's outer face (`FRAME_LINE`), crown towards
+   * A girt is a top-hat (spec R4): base against the column's outer face (`FRAME_LINE`), crown towards
    * the sheet; `out` is the way the crown faces.
    */
   const girt = (kind: string, from: Vec3, to: Vec3, out: Vec3): StructurePart =>
@@ -1809,7 +1814,7 @@ export function purlinAndGirtParts(
       PURLIN_COLOR,
       'galvanised',
     );
-  // The feet's mid-plane, half their 1 mm thickness outside the column's face.
+  // The base's mid-plane, half its 1 mm thickness outside the column's face.
   const feet = FRAME_LINE - 0.5;
   // A row whose band would reach the eave Cee is left out: the Cee is the top member of that wall.
   const eaveBottom = (x: number): number =>
@@ -1843,16 +1848,11 @@ export function purlinAndGirtParts(
     const endTop = Math.min(lines.underside(FRAME_LINE), lines.underside(shed.span - FRAME_LINE));
     const endFrames = { front: openingFrames(shed, 'front'), back: openingFrames(shed, 'back') };
     /*
-     * The top of the end wall belongs to the gable's own girts, parallel to the rafter (spec Q2, plan
-     * Task 8): a horizontal row stops under the lower gable row's band where it meets the wall's edge.
+     * The gable triangle above the columns carries no girts of its own (17/12: the client's "2 hàng
+     * girt cách đỉnh 150" are the two ridge purlins, not gable girts), so the end-wall rows stop under
+     * the rafter like the side walls'.
      */
-    const gableSheetUnder = (x: number): number => lines.top(x) + GIRT_SECTION + PURLIN_CLEAR;
-    const gableLow = (x: number, inward: number): number => {
-      const cos = Math.cos(Math.atan2(Math.abs(gableSheetUnder(x + inward) - gableSheetUnder(x)), Math.abs(inward)));
-      return gableSheetUnder(x) - (GABLE_GIRT_TOP + 2 * GIRT_BAND + GABLE_GIRT_STEP) / cos;
-    };
-    const endLimit = Math.min(endTop, gableLow(FRAME_LINE, 100), gableLow(shed.span - FRAME_LINE, -100));
-    for (const y of rowsUnder(endLimit)) {
+    for (const y of rowsUnder(endTop)) {
       for (const [z, end, out] of [
         [feet, 'front', -1],
         [shed.length - feet, 'back', 1],
@@ -1862,80 +1862,9 @@ export function purlinAndGirtParts(
         }
       }
     }
-
-    /*
-     * The gable's own girts (client CAD 11/12, spec R19, as Quotec draws them): two top-hat rows
-     * parallel to the rafter on each clad end wall. The top row's band stops `GABLE_GIRT_TOP` under
-     * the roof sheet, the second `GABLE_GIRT_STEP` under the first, both measured square to the slope.
-     * A gable draws two runs per row meeting at the ridge, a skillion one. Like every girt they stand
-     * in the strip outside the columns, so a mullion does not cut them; a door or window frame does.
-     */
-    const sheetUnder = (x: number): number => lines.top(x) + GIRT_SECTION + PURLIN_CLEAR;
-    const slopes: [number, number][] = hasRidge(shed)
-      ? [
-          [FRAME_LINE, shed.span / 2],
-          [shed.span / 2, shed.span - FRAME_LINE],
-        ]
-      : [[FRAME_LINE, shed.span - FRAME_LINE]];
-    for (const [z, end, out] of [
-      [feet, 'front', -1],
-      [shed.length - feet, 'back', 1],
-    ] as const) {
-      if (!wallHasCladding(shed, end)) continue;
-      for (const [row, depth] of [
-        GABLE_GIRT_TOP + GIRT_BAND / 2,
-        GABLE_GIRT_TOP + GIRT_BAND + GABLE_GIRT_STEP + GIRT_BAND / 2,
-      ].entries()) {
-        for (const [xa, xb] of slopes) {
-          const cos = Math.cos(Math.atan2(Math.abs(sheetUnder(xb) - sheetUnder(xa)), xb - xa));
-          const yAt = (x: number): number => sheetUnder(x) - depth / cos;
-          for (const [from, to] of slopedGirtRuns(xa, xb, yAt, cos, endFrames[end])) {
-            parts.push(
-              girt(`girt-gable-${row + 1}`, [from, yAt(from), z], [to, yAt(to), z], [0, 0, out]),
-            );
-          }
-        }
-      }
-    }
   }
 
   return parts;
-}
-
-/**
- * `girtRuns` for a girt on the slope (spec R19): the run from `from` to `to` along the wall, its centre
- * line at `yAt(x)`, cut where its band crosses a door or window frame. The band is `GIRT_BAND` square
- * to the slope, so `1 / cos` of it measured plumb.
- */
-function slopedGirtRuns(
-  from: number,
-  to: number,
-  yAt: (x: number) => number,
-  cos: number,
-  frames: readonly OpeningFrame[],
-): [number, number][] {
-  let runs: [number, number][] = [[from, to]];
-  const half = GIRT_BAND / 2 / cos;
-  for (const frame of frames) {
-    const margin = frame.framed ? OPENING_SECTION : 0;
-    const cutFrom = frame.lo - margin;
-    const cutTo = frame.hi + margin;
-    const a = Math.max(from, cutFrom);
-    const b = Math.min(to, cutTo);
-    if (b <= a) continue;
-    const low = Math.min(yAt(a), yAt(b)) - half;
-    const high = Math.max(yAt(a), yAt(b)) + half;
-    if (high <= frame.bottom || low >= frame.top) continue;
-    runs = runs.flatMap(([p, q]): [number, number][] => {
-      if (cutTo <= p || cutFrom >= q) return [[p, q]];
-      const pieces: [number, number][] = [
-        [p, Math.min(q, cutFrom)],
-        [Math.max(p, cutTo), q],
-      ];
-      return pieces.filter(([m, n]) => n - m >= 1);
-    });
-  }
-  return runs;
 }
 
 /**

@@ -784,8 +784,8 @@ describe('frame', () => {
   it('draws two purlin runs per row on a gable: one on each slope', () => {
     const s = shed();
     const parts = purlinAndGirtParts(s, { purlinRows: 4, purlinSpanMm: 900, girtRows: 3, girtSpanMm: 1200 });
-    // Four rows, the top one shared at the ridge, the eave row now the eave Cee (R16): 2 + 2 + 1 runs.
-    expect(parts.filter((part) => part.kind === 'purlin')).toHaveLength(5);
+    // Four rows, the eave row now the eave Cee (R16), the ridge row two purlins 150 off the apex: 2 + 2 + 2.
+    expect(parts.filter((part) => part.kind === 'purlin')).toHaveLength(6);
     expect(parts.filter((part) => part.kind.startsWith('eave-cee-'))).toHaveLength(2);
   });
 
@@ -828,22 +828,19 @@ describe('frame', () => {
     expect(wallGirtHeights(2400)).toEqual([200, 2100]);
     expect(wallGirtHeights(2000)).toEqual([200]);
     expect(wallGirtHeights(6000)).toEqual([200, 2100, 3300, 4500, 5700]);
-    expect(wallGirtHeights(5779)).toEqual([200, 2100, 3300, 4500]);
+    expect(wallGirtHeights(5749)).toEqual([200, 2100, 3300, 4500]);
   });
 
-  it('keeps end-wall girts under the gable girts on a low wall', () => {
-    const parts = purlinAndGirtParts(shed({ height: 2400, roofPitchDeg: 10 }), {
-      purlinRows: 3,
-      purlinSpanMm: 900,
-      girtRows: 2,
-      girtSpanMm: 1200,
-    });
-    const gableLow = Math.min(
-      ...parts.filter((p) => p.kind === 'girt-gable-2').map((p) => p.position[1] - worldSize(p)[1] / 2),
+  it('draws the ridge row as two purlins 150 from the apex along the slope', () => {
+    const s = shed();
+    const purlins = purlinAndGirtParts(s, { purlinRows: 3, purlinSpanMm: 900, girtRows: 0, girtSpanMm: 1200 }).filter(
+      (part) => part.kind === 'purlin',
     );
-    for (const g of parts.filter((p) => p.kind === 'girt-end')) {
-      expect(g.position[1] + worldSize(g)[1] / 2).toBeLessThanOrEqual(gableLow + 1);
-    }
+    const dx = 150 * Math.cos((s.roofPitchDeg * Math.PI) / 180);
+    const xs = purlins.map((p) => Math.round(p.position[0]));
+    expect(xs).toContain(Math.round(s.span / 2 - dx));
+    expect(xs).toContain(Math.round(s.span / 2 + dx));
+    expect(xs).not.toContain(Math.round(s.span / 2));
   });
 });
 
@@ -1259,7 +1256,7 @@ describe('structureParts', () => {
 
     // (a) On the rafter, under the sheet.
     const purlins = parts.filter((p) => p.kind === 'purlin');
-    expect(purlins.length).toBe(5);
+    expect(purlins.length).toBe(6);
     for (const p of purlins) {
       const [x, y] = p.position;
       const half = (p.size?.[1] ?? 0) / 2;

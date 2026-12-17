@@ -96,26 +96,27 @@ export function cSection(depth: number, flange: number, lip: number, t: number):
 }
 
 /**
- * A top-hat: feet on x = 0, crown on x = `depth`.
+ * A top-hat girt as the client's CAD draws it (FOR_DUY 11/12, corrected 17/12): base on x = 0, crown
+ * on x = `depth`.
  *
- * The crown is `height` wide (y from −height/2 to +height/2), the two webs drop straight from its edges
- * to the feet, each foot runs `foot` outward and ends in a `lip` folded back up towards the crown.
+ * The base is `height` across (y from −height/2 to +height/2): a `lip` lies flat on x = 0 at each
+ * edge, the two webs then **taper** to a narrow `crown` (y from −crown/2 to +crown/2) at x = `depth`.
+ * The narrow crown faces the sheet, the wide base sits on the column.
  *
  * R4: `topHat(100, 100, 30, 20, 1)`. Built on the mid-line, so a dimension is off by half the
  * thickness at most (0.5 mm at t = 1) — the hat's faces alternate sides, so no single face can carry it.
  */
-export function topHat(depth: number, height: number, foot: number, lip: number, t: number): SectionPt[] {
+export function topHat(depth: number, height: number, crown: number, lip: number, t: number): SectionPt[] {
   const h = height / 2;
+  const c = crown / 2;
   return bentPlate(
     [
-      [lip, h + foot],
-      [0, h + foot],
       [0, h],
-      [depth, h],
-      [depth, -h],
+      [0, h - lip],
+      [depth, c],
+      [depth, -c],
+      [0, -h + lip],
       [0, -h],
-      [0, -h - foot],
-      [lip, -h - foot],
     ],
     t,
     'center',

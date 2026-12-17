@@ -49,8 +49,9 @@ function PartMaterial({ part, sheetTexture }: { part: OpeningPart; sheetTexture?
       // separating rather than bending the paint's brightness.
       // Structural steel is matt zinc: low metalness so its own light colour shows, as in the reference
       // photos (04/12). At `metal`'s 0.85 the frame mirrored the grey room and read as charcoal.
-      metalness={metal ? 0.85 : galvanised ? 0.2 : glass ? 0.05 : sheet ? 0.5 : part.finish === 'concrete' ? 0.02 : 0.35}
-      roughness={metal ? 0.26 : galvanised ? 0.55 : glass ? 0.04 : sheet ? 0.42 : part.finish === 'concrete' ? 0.95 : 0.5}
+      // PVC is plastic: no metalness, so the white pipe shows white instead of mirroring the grey room.
+      metalness={metal ? 0.85 : galvanised ? 0.2 : glass ? 0.05 : sheet ? 0.5 : part.finish === 'concrete' ? 0.02 : part.finish === 'plastic' ? 0 : 0.35}
+      roughness={metal ? 0.26 : galvanised ? 0.55 : glass ? 0.04 : sheet ? 0.42 : part.finish === 'concrete' ? 0.95 : part.finish === 'plastic' ? 0.4 : 0.5}
       envMapIntensity={metal ? 1.4 : sheet ? 1.2 : 1}
       transparent={glass}
       opacity={part.opacity ?? 1}
