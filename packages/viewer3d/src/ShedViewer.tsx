@@ -234,8 +234,9 @@ export interface ShedViewerProps {
    */
   ribbedWalls?: boolean;
   /**
-   * Guest: allow the orbit down to 1.5 m, zoom at the cursor, and keep the eye above the ground.
-   * Default false keeps the editor's limits exactly as they were.
+   * Guest: allow the orbit down to 1.5 m, zoom at the cursor, and orbit below the ground to look up
+   * at the building from underneath (17/12). Default false keeps the editor's limits exactly as they
+   * were: the eye stops at the ground.
    */
   closeZoom?: boolean;
   /** Canvas aspect ratio is inferred from the container; this is the fallback before it is measured. */
@@ -316,8 +317,10 @@ export function ShedViewer({
   const maxDistance = Math.max(frame.extent * 4, framingDistance * 1.2);
 
   /**
-   * Keep the close orbit above the ground: never look at a point below the floor, never let the eye
-   * go under it. Runs only when `closeZoom` is on; `changed` guards against update() recursing.
+   * Keep the close orbit's aim at or above the floor, so zooming at the cursor never drifts the
+   * target underground. The eye itself may go below the ground (17/12: the guest asked to look up
+   * from underneath; the ground plane is single-sided, so from below it does not hide the building).
+   * Runs only when `closeZoom` is on; `changed` guards against update() recursing.
    */
   const clampCamera = () => {
     const controls = controlsRef.current;
@@ -325,10 +328,6 @@ export function ShedViewer({
     let changed = false;
     if (controls.target.y < 0) {
       controls.target.y = 0;
-      changed = true;
-    }
-    if (controls.object.position.y < 0.3) {
-      controls.object.position.y = 0.3;
       changed = true;
     }
     if (changed) controls.update();
@@ -483,7 +482,7 @@ export function ShedViewer({
           maxDistance={maxDistance}
           zoomToCursor={closeZoom}
           onChange={closeZoom ? clampCamera : undefined}
-          maxPolarAngle={Math.PI / 2 - POLAR_EPSILON}
+          maxPolarAngle={closeZoom ? Math.PI - POLAR_EPSILON : Math.PI / 2 - POLAR_EPSILON}
         />
       </Canvas>
 

@@ -25,6 +25,8 @@ nên ảnh trước/sau cùng một góc máy.
 | 8 | Tôn mái có sóng, ô "Roof sheeting" | Xong 11/12 | Task 9 |
 | 9 | Kèo vẽ khối đặc | Giữ nguyên — Quotec cũng vẽ đặc | Hỏi đáp |
 | 10 | Giằng gió chữ X đi qua cửa sổ | Khách chốt 17/12: **bay có giằng không được gắn cửa sổ**; trang Guest tự dời cửa sổ / báo lỗi. Giằng và BOM không đổi | Bổ sung 17/12 — Cửa sổ không vào bay có giằng |
+| 12 | AI "add 1 window" báo không được dù tường sau còn chỗ | Sửa 17/12: AI tự đặt vào tường còn chỗ (garage 2 bay → tường sau); khách nói tường bị giằng thì AI gợi ý tường được | Bổ sung 17/12 — AI tự chọn tường cho cửa sổ |
+| 13 | Camera 3D bị khóa, không xoay xuống dưới mặt đất để nhìn lên được | Sửa 17/12: trang Guest cho xoay xuống dưới, nhìn từ dưới lên; dealer giữ nguyên giới hạn cũ | Bổ sung 17/12 — Camera nhìn từ dưới lên |
 | 11 | End wall chỉ 1 ô có giằng | Đúng: mỗi end wall 1 ô; X thứ hai thấy trong ảnh là end wall đối diện nhìn xuyên khung | Hỏi đáp |
 
 ## Lịch sử cập nhật
@@ -35,6 +37,8 @@ nên ảnh trước/sau cùng một góc máy.
 | 14/12 | Cao độ girt tường 200 / 2100 / +1200 |
 | 17/12 | Ống PVC vật liệu nhựa (trắng); top-hat đúng CAD; 2 xà gồ nóc thay girt đầu hồi; thêm mục Hỏi đáp; gộp thành tài liệu này |
 | 17/12 | Cửa sổ không được đặt vào bay / ô có giằng gió (khách xác nhận), AI Assistant cũng theo luật này; kiểm tra end wall chỉ 1 ô giằng |
+| 17/12 | AI "add 1 window" tự chọn tường còn chỗ thay vì báo lỗi ở tường trước |
+| 17/12 | Camera Guest được xoay xuống dưới mặt đất để nhìn từ dưới lên |
 
 ## Task 0 — Ảnh "trước" (baseline)
 
@@ -429,6 +433,48 @@ Ngưỡng cao độ girt theo dải 100: test `wallGirtHeights(5749)`.
 Cửa lùa ở bay 1 đẩy giằng vào bay 2 — đúng chỗ cửa sổ, Design check báo lỗi:
 
 ![](img/window-bracing/after-door-left-frame.png)
+
+## Bổ sung 17/12 — AI tự chọn tường cho cửa sổ
+
+**Lỗi:** garage 2 bay mặc định, gõ *"add 1 window"* → AI chọn tường trước và trả *"Not done: … Every bay on the front wall that could take this window has wind bracing … Try another wall."* Trong khi **tường sau vẫn còn chỗ**. Garage 2 bay: hai tường bên giằng cả 2 bay; mặt trước nửa trái là cửa cuốn, nửa phải có giằng → chỉ còn **tường sau** (ô 0–3000 nhìn từ ngoài) đặt được cửa sổ.
+
+**Sửa** (`apps/api/src/lib/guestAssistant.ts`, `packages/core/src/domain/guest.ts`):
+- `rehomeBracedWindows` — sau khi áp lệnh của AI, cửa sổ nào bị từ chối vì giằng thì thử lần lượt tường sau, trước, phải, trái (đặt giữa, vẫn qua `nearestLegalGuestOffset`), giữ tường đầu tiên nhận được. AI báo: *"Done — the front wall has no room for a window clear of the wind bracing, so I put it on the back wall."*
+- Khách **đã nói tên tường** ("on the front wall") thì không tự dời; câu trả lời thêm *"A window would fit on the back wall — ask me to put it there."*
+- Prompt: khách xin cửa sổ mà không nói tường thì AI không hỏi lại, tự chọn tường còn bay / ô trống (nhà 2 bay thường là tường sau) và nói đã đặt ở đâu.
+- Câu lỗi đổi thành *"Every part of the front wall that could take this window has wind bracing or a door …"* (end wall dùng "part", tường bên dùng "bay"; nêu cả cửa đi vì ô còn lại có thể bị cửa chiếm).
+
+**Kiểm tra:** gọi API thật (Gemini) 4 lần "add 1 window" / "add a window" → cả 4 lần cửa sổ ở tường sau, offset 1950. "add a window on the front wall" → không đặt, gợi ý tường sau. `guestAssistant.test.ts` + `aiRouter.test.ts` 34/34; core domain 711/711. Script: `qa/ai-window-2026-12-17/ai.mjs`.
+
+| Trước (khách báo) | Sau — "add 1 window" |
+|---|---|
+| *"I could not make that change on this building … Not done: The window does not fit on the front wall: Every bay on the front wall … has wind bracing … Try another wall."* | ![](img/ai-window/after-add-1-window.png) |
+
+Sau — "add a window on the front wall" (khách chỉ định tường có giằng, AI từ chối và nói lý do). Lần chụp này AI tự từ chối, không gửi lệnh, nên chưa có câu gợi ý tường sau. Câu gợi ý chỉ có khi AI gửi lệnh và lệnh bị luật chặn, như lần gọi API ở trên:
+
+![](img/ai-window/after-front-wall.png)
+
+## Bổ sung 17/12 — Camera nhìn từ dưới lên
+
+**Yêu cầu:** trước đây camera bị khóa, chỉ xoay được tới ngang mặt đất. Khách muốn mở khóa để nhìn được từ dưới lên.
+
+**Đã sửa** (`packages/viewer3d/src/ShedViewer.tsx`, chỉ áp dụng cho trang Guest qua prop `closeZoom`):
+- Góc xoay dọc tối đa đổi từ 90° (ngang mặt đất) thành gần 180°, nên xoay được xuống hẳn dưới đất.
+- Bỏ giới hạn "mắt camera luôn cao hơn 0,3 m".
+- Điểm nhìn (tâm xoay) vẫn được giữ ở trên hoặc bằng mặt sàn, để khi zoom theo con trỏ tâm xoay không bị trôi xuống đất.
+- Mặt đất là mặt phẳng một mặt: nhìn từ dưới lên thì nó trong suốt và không che tòa nhà. Lưới vẫn hiện để giữ cảm giác phương hướng.
+- Trình soạn của dealer giữ nguyên giới hạn cũ (`closeZoom` tắt).
+
+Cùng một vị trí camera, đặt dưới mặt đất 2,5 m và nhìn lên tòa nhà:
+
+| Trước | Sau |
+|---|---|
+| ![trước](img/camera-below/before.png) | ![sau](img/camera-below/after.png) |
+| Camera bị đẩy lên trên mặt đất, chỉ nhìn ngang được | Nhìn từ dưới lên: thấy đáy sàn bê tông và tường bên trên |
+
+Kéo chuột lên tới hết cỡ thì camera nằm thẳng dưới sàn, nhìn lên đáy sàn:
+
+![kéo hết cỡ](img/camera-below/after-drag-up.png)
 
 ## Hỏi đáp
 

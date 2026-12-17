@@ -288,6 +288,9 @@ the right part when a door is in the left part. Doors are different: a door may 
 and the bracing moves to another bay by itself. So put a window only where the design context shows
 no bracing; when the visitor asks for a window in a braced bay, say it cannot go there because that
 bay has wind bracing and offer the nearest bay or end-wall part without bracing (or another wall).
+When the visitor asks for a window and names no wall ("add a window"), do not ask which wall: pick
+a wall that still has a free bay or part without bracing or a door (on a 2-bay building that is
+usually the back wall), add it there and say which wall you used.
 Never move or remove the bracing — the visitor cannot change it. You may name the bracing and where
 it is; that is not describing how the building is made.
 When the visitor clearly asks to add, remove, resize or move a door or window, do it now in "ops" —
@@ -557,6 +560,54 @@ export function guardMessage(text: string): { message: string; replaced: boolean
 }
 
 /** Turn a model's `ops` array into typed operations, dropping anything malformed rather than failing the turn. */
+/** The guest named a wall ("front", "left side", "end wall"…), so a window is not moved off it unasked. */
+const NAMES_A_WALL = /\b(front|back|rear|left|right|side|end|gable)\b/i;
+
+/**
+ * A window the model put on a wall with no room clear of wind bracing goes on another wall instead.
+ *
+ * Client rule 17/12: a window may not sit where there is wind bracing. On the default 2-bay garage the
+ * only spot is the back wall (both side walls are braced in both bays; the front has the roller door
+ * in one half and bracing in the other), and the model kept choosing the front. So when the rules
+ * refuse an `addOpening` window for bracing, the walls are tried in turn (back, front, right, left),
+ * centred, and the first that takes it is kept — but only when the guest did not name a wall. When
+ * they did, nothing moves and `freeWalls` says where it would fit. Rules decide, not the model.
+ */
+export function rehomeBracedWindows(
+  design: GuestDesignInput,
+  type: GuestBuildingTypeSpec,
+  ops: readonly GuestOp[],
+  first: GuestOpResult,
+  guestText: string,
+): { ops: GuestOp[]; result: GuestOpResult; moved: { from: string; to: string }[]; freeWalls: string[] } {
+  let bestOps = [...ops];
+  let best = first;
+  const moved: { from: string; to: string }[] = [];
+  const freeWalls = new Set<string>();
+  const named = NAMES_A_WALL.test(guestText);
+  const walls = ['back', 'front', 'right', 'left'] as const;
+  for (const failure of first.failures) {
+    const op = ops[failure.index];
+    if (op?.op !== 'addOpening' || op.kind !== 'window' || !/wind bracing/i.test(failure.reason)) continue;
+    const k = bestOps.indexOf(op);
+    if (k < 0) continue;
+    for (const wall of walls) {
+      if (wall === op.wall) continue;
+      const swapped: GuestOp = { op: 'addOpening', kind: op.kind, wall, size: op.size };
+      const candidate = [...bestOps.slice(0, k), swapped, ...bestOps.slice(k + 1)];
+      const tried = applyGuestOps(design, type, candidate);
+      if (tried.failures.length >= best.failures.length) continue;
+      freeWalls.add(wall);
+      if (named) continue;
+      bestOps = candidate;
+      best = tried;
+      moved.push({ from: op.wall, to: wall });
+      break;
+    }
+  }
+  return { ops: bestOps, result: best, moved, freeWalls: [...freeWalls] };
+}
+
 /**
  * The model's sentence, corrected to what actually happened to the design.
  *
@@ -692,17 +743,27 @@ export async function runAssistantTurn(
   }
 
   const { dropped } = parsed;
-  const corrected = widenBayForDoors(input.design, input.type, parsed.ops, applyGuestOps(input.design, input.type, parsed.ops));
+  const widened = widenBayForDoors(input.design, input.type, parsed.ops, applyGuestOps(input.design, input.type, parsed.ops));
+  const rehomed = rehomeBracedWindows(input.design, input.type, widened.ops, widened.result, input.request.message);
+  const corrected = { ...widened, ops: rehomed.ops, result: rehomed.result };
   const { ops, result } = corrected;
   /*
    * The model wrote its sentence around its own (wrong) bay width, so when the rules widened the bay
    * the sentence is replaced with what was actually done, in numbers the page also shows.
    */
   const said =
-    corrected.widened.length === 0
-      ? reply.message
-      : `Done — I widened ${corrected.widened.map((w) => `bay ${w.bay + 1} to ${(w.mm / 1000).toFixed(1)} m`).join(' and ')} so the door fits between the frame posts.`;
-  const guarded = guardMessage(honestMessage(said, dropped, result.applied, result.failures));
+    rehomed.moved.length > 0
+      ? `Done — the ${rehomed.moved[0]!.from} wall has no room for a window clear of the wind bracing, so I put it on the ${rehomed.moved[0]!.to} wall.`
+      : corrected.widened.length === 0
+        ? reply.message
+        : `Done — I widened ${corrected.widened.map((w) => `bay ${w.bay + 1} to ${(w.mm / 1000).toFixed(1)} m`).join(' and ')} so the door fits between the frame posts.`;
+  const honest = honestMessage(said, dropped, result.applied, result.failures);
+  // The guest named a wall with no room: say where a window would fit instead of only "not done".
+  const hint =
+    rehomed.moved.length === 0 && rehomed.freeWalls.length > 0
+      ? ` A window would fit on the ${rehomed.freeWalls.join(' or ')} wall — ask me to put it there.`
+      : '';
+  const guarded = guardMessage(`${honest}${hint}`);
 
   await recordTurn(db, input.sessionId, 'guest', redact(input.request.message));
   await recordTurn(db, input.sessionId, 'assistant', redact(guarded.message));

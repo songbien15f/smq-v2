@@ -984,7 +984,7 @@ const GUEST_NO_GAP_REASON = (wall: WallSide): string =>
 
 /** Why a window fits nowhere on a wall: every free stretch of it carries wind bracing. */
 const GUEST_ALL_BRACED_REASON = (wall: WallSide): string =>
-  `Every bay on the ${wall} wall that could take this window has wind bracing, and a window can't go in a braced bay. Try another wall.`;
+  `Every ${wall === 'left' || wall === 'right' ? 'bay' : 'part'} of the ${wall} wall that could take this window has wind bracing or a door, and a window can't go where there is wind bracing. Try another wall.`;
 
 /**
  * Does window `opening` sit across a wind-braced bay (side wall) or braced cell (gable end)? (17/12)
