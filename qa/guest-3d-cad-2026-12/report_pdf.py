@@ -11,6 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from glossary import GROUPS, TERMS  # noqa: E402
+from glossary_art import PHOTO_CAP, art_for  # noqa: E402
 
 ROOT = HERE.parent.parent
 REPORTS = ROOT / 'docs' / 'reports'
@@ -177,14 +178,32 @@ def term_box(text):
 def glossary_html():
     parts = ['<h2 id="glossary">Bảng thuật ngữ</h2>',
              '<p class="lead">Các từ chuyên ngành dùng trong report, xếp theo nhóm. Cột 1 là từ tiếng Anh '
-             '(hoặc tên trong code), cột 2 là tên tiếng Việt, cột 3 giải thích. Kích thước luôn tính bằng '
+             '(hoặc tên trong code), cột 2 là tên tiếng Việt, cột 3 giải thích, cột 4 là hình minh hoạ: sơ đồ vẽ tay '
+             '(bộ phận đang nói <b>tô vàng</b>, không đúng tỷ lệ) hoặc ảnh 3D chụp thật từ trang Guest. Kích thước luôn tính bằng '
              '<b>mm</b>.</p>']
+    cols = ('<colgroup><col style="width:15%"><col style="width:14%"><col>'
+            '<col style="width:170px"></colgroup>')
+    head = '<tr><th>Thuật ngữ</th><th>Tiếng Việt</th><th>Giải thích</th><th>Hình minh hoạ</th></tr>'
     for gid, title in GROUPS:
-        rows = ''.join(f'<tr><td><b>{html.escape(t[1])}</b></td><td>{html.escape(t[2])}</td>'
-                       f'<td>{html.escape(t[3])}</td></tr>' for t in TERMS if t[0] == gid)
-        parts.append(f'<h3>{title}</h3><table class="gl"><colgroup><col style="width:22%"><col style="width:20%">'
-                     f'<col></colgroup><tr><th>Thuật ngữ</th><th>Tiếng Việt</th><th>Giải thích</th></tr>{rows}</table>')
+        rows = [f'<tr><td><b>{html.escape(t[1])}</b></td><td>{html.escape(t[2])}</td>'
+                f'<td>{html.escape(t[3])}</td><td class="art">{art_cell(t[1])}</td></tr>'
+                for t in TERMS if t[0] == gid]
+        # tiêu đề nhóm + hàng đầu đi liền nhau, không để tiêu đề bảng lẻ ở cuối trang
+        parts.append(f'<div class="glhead"><h3>{title}</h3><table class="gl">{cols}{head}{rows[0]}</table></div>'
+                     f'<table class="gl gl-rest">{cols}{"".join(rows[1:])}</table>')
     return ''.join(parts)
+
+
+def art_cell(term):
+    a = art_for(term)
+    if a is None:
+        return ''
+    kind, val = a
+    if kind == 'svg':
+        return val
+    cap = PHOTO_CAP.get(term, '')
+    return (f'<img src="{img_url(val)}">'
+            + (f'<div class="artcap">{html.escape(cap)}</div>' if cap else ''))
 
 
 CSS = '''
@@ -207,6 +226,15 @@ th,td{border:1px solid #cfd5e2;padding:4px 6px;vertical-align:top;text-align:lef
 th{background:#14284b;color:#fff}
 tr{page-break-inside:avoid}
 table.gl td:first-child{color:#14284b}
+table.gl td.art{padding:3px;vertical-align:middle;text-align:center}
+table.gl{table-layout:fixed}
+.glhead table.gl{margin-bottom:0}
+table.gl.gl-rest{margin-top:0}
+table.gl.gl-rest tr:first-child td{border-top:none}
+.glhead{break-inside:avoid;page-break-inside:avoid}
+table.gl td.art svg{width:160px;height:107px;display:block;margin:0 auto}
+table.gl td.art img{width:160px;height:107px;object-fit:cover;display:block;margin:0 auto;border:1px solid #cfd5e2;border-radius:3px}
+.artcap{font-size:7.6pt;color:#5a6478;margin-top:1px}
 table.imgtab td{padding:3px}
 table.imgtab td:first-child{width:13%;font-weight:600;vertical-align:middle}
 figure{margin:0}
@@ -274,7 +302,7 @@ không đổi; riêng lựa chọn ống xả PVC/thép (Task 4) có ảnh hư�
     except PermissionError:  # the old PDF is open in a viewer: keep the new one beside it
         out = OUT_PDF.with_name(OUT_PDF.stem + '-moi.pdf')
         os.replace(TMP_PDF, out)
-        print('PDF cũ đang mở — ghi bản mới ra', out.name)
+        print('PDF cu dang mo - ghi ban moi ra', out.name)
     print('written', out, os.path.getsize(out) // 1024, 'KB')
     return
     print('written', OUT_PDF, os.path.getsize(OUT_PDF) // 1024, 'KB')
