@@ -3791,6 +3791,20 @@
     padding-right: calc(188px + env(safe-area-inset-right));
   }
 }
+/*
+   Phones: that 188 px left ~170 px of a 375 px row, so Next dropped under Back. Here the dock floats
+   over the footer's last line — the saved note — so only that line keeps clear of it, and the buttons
+   stay one row (Back · Start over · Next) with a little more air above the dock.
+*/
+@media (max-width: 767px) {
+  .guest-quote:has(#g-assistant-fab) .g-footer-row {
+    padding-right: 16px;
+    row-gap: 16px;
+  }
+  .guest-quote:has(#g-assistant-fab) .g-footer-saved {
+    padding-right: calc(172px + env(safe-area-inset-right));
+  }
+}
 .g-assistant-strip {
   margin: 0;
   padding: 12px 16px;
