@@ -157,11 +157,49 @@ export function PanelSuggestions({ design, type }: { design: GuestDesignInput; t
   );
 }
 
+/** The band at the bottom of a phone screen the dock and the summary bar cover (76 px + the button). */
+const DOCK_BAND = 150;
+
+/**
+ * Phones (17/12): the dock is fixed over the bottom-right corner, so as the page scrolls the stage's foot
+ * — the "to check" chip, its list and the yellow alert — passes under it and the alert's end was hidden.
+ * While the foot is inside that band the dock steps aside; it comes back once the foot has scrolled on.
+ */
+function useDockAway(): boolean {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const phone = window.matchMedia('(max-width: 767px)');
+    let observer: IntersectionObserver | null = null;
+    const start = () => {
+      observer?.disconnect();
+      observer = null;
+      setAway(false);
+      const foot = document.querySelector('.g-stage-foot');
+      if (!phone.matches || foot === null || typeof IntersectionObserver === 'undefined') return;
+      const top = Math.max(0, window.innerHeight - DOCK_BAND);
+      observer = new IntersectionObserver((entries) => setAway(entries.some((e) => e.isIntersecting)), {
+        rootMargin: `-${top}px 0px 0px 0px`,
+      });
+      observer.observe(foot);
+    };
+    start();
+    phone.addEventListener('change', start);
+    window.addEventListener('resize', start);
+    return () => {
+      observer?.disconnect();
+      phone.removeEventListener('change', start);
+      window.removeEventListener('resize', start);
+    };
+  }, []);
+  return away;
+}
+
 export function AssistantFab({ design, type }: { design: GuestDesignInput; type: GuestBuildingTypeSpec }) {
   const unread = useAssistant((s) => s.unread);
+  const away = useDockAway();
 
   return (
-    <div className="g-ai-dock">
+    <div className="g-ai-dock" data-away={away ? '' : undefined}>
       <button
         type="button"
         id="g-assistant-fab"

@@ -214,7 +214,8 @@ function fixColour(
   const colour = type.config.colours.allowed[0];
   if (colour === undefined) return null;
   const keys = issue.path.split('.').slice(1);
-  const colours = structuredClone(design.colours) as unknown as Record<string, unknown>;
+  // A JSON copy, not `structuredClone`: that needs Safari 15.4, and the page still serves iOS 15 (17/12).
+  const colours = JSON.parse(JSON.stringify(design.colours)) as Record<string, unknown>;
   let target = colours;
   for (const key of keys.slice(0, -1)) target = target[key] as Record<string, unknown>;
   const last = keys[keys.length - 1];

@@ -27,6 +27,7 @@ nên ảnh trước/sau cùng một góc máy.
 | 10 | Giằng gió chữ X đi qua cửa sổ | Khách chốt 17/12: **bay có giằng không được gắn cửa sổ**; trang Guest tự dời cửa sổ / báo lỗi. Giằng và BOM không đổi | Bổ sung 17/12 — Cửa sổ không vào bay có giằng |
 | 12 | AI "add 1 window" báo không được dù tường sau còn chỗ | Sửa 17/12: AI tự đặt vào tường còn chỗ (garage 2 bay → tường sau); khách nói tường bị giằng thì AI gợi ý tường được | Bổ sung 17/12 — AI tự chọn tường cho cửa sổ |
 | 13 | Camera 3D bị khóa, không xoay xuống dưới mặt đất để nhìn lên được | Sửa 17/12: trang Guest cho xoay xuống dưới, nhìn từ dưới lên; dealer giữ nguyên giới hạn cũ | Bổ sung 17/12 — Camera nhìn từ dưới lên |
+| 14 | Khách yêu cầu có nhiều cách hiểu, AI chỉ trả lời chữ, khách phải tự gõ lại | Thêm 17/12: AI hỏi lại kèm **2–4 nút lựa chọn**; khách bấm một nút hoặc vẫn gõ chữ | Bổ sung 17/12 — AI gợi ý lựa chọn |
 | 11 | End wall chỉ 1 ô có giằng | Đúng: mỗi end wall 1 ô; X thứ hai thấy trong ảnh là end wall đối diện nhìn xuyên khung | Hỏi đáp |
 
 ## Lịch sử cập nhật
@@ -39,6 +40,7 @@ nên ảnh trước/sau cùng một góc máy.
 | 17/12 | Cửa sổ không được đặt vào bay / ô có giằng gió (khách xác nhận), AI Assistant cũng theo luật này; kiểm tra end wall chỉ 1 ô giằng |
 | 17/12 | AI "add 1 window" tự chọn tường còn chỗ thay vì báo lỗi ở tường trước |
 | 17/12 | Camera Guest được xoay xuống dưới mặt đất để nhìn từ dưới lên |
+| 17/12 | AI Assistant đưa nút lựa chọn khi yêu cầu có nhiều cách hiểu |
 
 ## Task 0 — Ảnh "trước" (baseline)
 
@@ -475,6 +477,74 @@ Cùng một vị trí camera, đặt dưới mặt đất 2,5 m và nhìn lên t
 Kéo chuột lên tới hết cỡ thì camera nằm thẳng dưới sàn, nhìn lên đáy sàn:
 
 ![kéo hết cỡ](img/camera-below/after-drag-up.png)
+
+## Bổ sung 17/12 — AI gợi ý lựa chọn
+
+**Yêu cầu:** khi câu của khách có nhiều cách hiểu, AI đưa ra các lựa chọn để khách bấm; khách vẫn có thể gõ chữ để trả lời.
+
+**Đã làm:**
+
+- Câu trả lời của AI có thêm danh sách `suggestions` (tối đa 4 câu, mỗi câu ≤ 80 ký tự) trong JSON schema của cả Gemini và Vilao. Server lọc: chỉ giữ chuỗi, bỏ trùng, bỏ câu có giá tiền hoặc nói về cấu tạo (cùng bộ lọc với lời nhắn).
+- Prompt dặn AI: yêu cầu mơ hồ về chính toà nhà ("make it bigger", "change the roof colour") **không phải ngoài phạm vi**; hỏi lại một câu ngắn và đưa 2–4 lựa chọn, mỗi lựa chọn là một câu khách có thể gửi ("Put the window on the back wall"). Đã làm xong thì danh sách rỗng.
+- Khi khách chỉ định một tường bị giằng, server tự thêm nút "Put the window on the <tường> wall" cho các tường còn chỗ.
+- Trang Guest: các nút hiện ngay dưới câu trả lời **mới nhất** (câu cũ không còn nút, để không trả lời một câu hỏi hai lần). Bấm nút = gửi đúng câu đó như khách tự gõ. Nút cao ≥ 44 px, chữ xuống dòng khi dài.
+- API cũ không gửi `suggestions` thì trang coi như không có nút.
+
+**Trước / sau:**
+
+| Trước: AI chỉ trả lời chữ | Sau: AI hỏi kèm nút lựa chọn |
+|---|---|
+| ![trước](img/ai-choices/before.png) | ![sau](img/ai-choices/after-window-choices.png) |
+
+| Bấm "Put the window on the back wall" → cửa sổ được thêm | "change the roof colour" → 3 màu để chọn |
+|---|---|
+| ![bấm](img/ai-choices/after-clicked.png) | ![mái](img/ai-choices/after-roof-choices.png) |
+
+"make it bigger" → AI hỏi rộng hơn, dài hơn hay cao hơn:
+
+![bigger](img/ai-choices/after-bigger-choices.png)
+
+**Kiểm tra:** typecheck API + site đạt; 34/34 test `guestAssistant` + `aiRouter`; chạy thật với Gemini qua `qa/ai-choices-2026-12-17/ai.mjs` (5 bước, 2 lần bấm nút đều thực hiện đúng). Trước khi sửa prompt, "make it bigger" bị AI coi là ngoài phạm vi; sau khi sửa, AI hỏi lại kèm nút.
+
+## Bổ sung 17/12 — iPhone: fullscreen, danh sách "to check", nút AI, iOS 15
+
+**Khách báo:** (1) trang `/quote?step=design` trên iPhone 8 và 16 Pro Max (Safari lẫn Chrome) không có nút fullscreen; mở danh sách "to check" thì vỡ khung; nút đỏ "AI Assistant" đè lên thanh cảnh báo vàng. (2) iPhone 7 Plus (iOS 15) ở `/quote?step=start` không tải được mục "1. What are you building?".
+
+**Nguyên nhân và cách sửa:**
+
+| Lỗi | Nguyên nhân | Sửa |
+|---|---|---|
+| Không có nút fullscreen | Mọi trình duyệt trên iPhone đều không cho fullscreen một phần tử (`document.fullscreenEnabled` = false), nên code cũ không vẽ nút. | Nút luôn hiện. Có Fullscreen API thì dùng; có bản `webkit…` (iPad cũ) thì dùng bản đó; không có thì **phủ toàn màn hình**: `.g-design[data-fake-full]` cố định sát viewport (100dvh, chừa safe-area), khoá cuộn trang, Esc hoặc bấm nút lần nữa để thoát. Dưới 1024 px khung 3D giãn hết chiều cao còn lại (áp dụng cho cả fullscreen thật). |
+| "to check" làm trang rộng ra | Hàng chip trong `.g-stage-foot` để `flex: none` nên rộng bằng câu dài nhất của danh sách: 715 px trên màn 375 px. Safari thu nhỏ cả trang cho vừa (viewport thành 731 px). | Trên điện thoại hàng chip chiếm cả dòng và được co (`flex: 1 1 100%; min-width: 0`), chữ xuống dòng. Đo lại: mở danh sách vẫn 375 px. |
+| Nút AI đè thanh cảnh báo | Nút AI cố định ở góc phải dưới, ngay trên thanh "Send quote request"; khi cuộn, chân khung (chip "to check", danh sách, thanh cảnh báo vàng) đi qua bên dưới nó. | Khi chân khung nằm trong dải 150 px dưới cùng màn hình (IntersectionObserver), nút AI mờ đi và tạm ẩn; cuộn qua thì hiện lại. Ở chế độ toàn màn hình không ẩn (không có thanh tóm tắt nên nút không đè). |
+| iOS 15 không tải step 1 | Next 16 mặc định biên dịch cho Safari ≥ 16.4. Runtime App Router của Next và three.js có cú pháp *class static block* (`class X { static { … } }`), Safari 15 không hiểu → cả file JS báo SyntaxError, trang không hydrate nên danh sách loại công trình kẹt ở trạng thái đang tải. | Thêm `browserslist` vào `apps/site/package.json` (Safari/iOS ≥ 15, Chrome/Edge/Firefox ≥ 100) để Next hạ cú pháp. Đổi `structuredClone` (cần Safari 15.4) trong `designFix.ts` sang bản sao JSON. |
+
+**Trước / sau (iPhone 8, 375 × 667):**
+
+| Trước: mở "to check" → trang rộng 731 px, chữ bị cắt | Sau: danh sách xuống dòng trong 375 px |
+|---|---|
+| ![trước](img/iphone/check-before.png) | ![sau](img/iphone/check-after.png) |
+
+| Trước: không có nút fullscreen (dựng lại*) | Sau: bấm nút → khung 3D phủ toàn màn hình |
+|---|---|
+| ![trước](img/iphone/full-before.png) | ![sau](img/iphone/full-after.png) |
+
+| Trước: nút AI đè hàng "1 to check" (dựng lại*) | Sau: nút AI tạm ẩn khi chân khung đi qua |
+|---|---|
+| ![trước](img/iphone/dock-before.png) | ![sau](img/iphone/dock-after.png) |
+
+\* Code cũ đã được thay nên hai ảnh "trước" này được dựng lại trên trang mới bằng cách tắt đúng thay đổi (ẩn nút fullscreen như code cũ làm khi không có Fullscreen API; bắt nút AI luôn hiện). Huy hiệu "N 1 Insight" là lớp phủ của Next ở chế độ dev, không có trên site thật.
+
+**iOS 15 — quét bundle production** (`next build`, parse từng file JS, tìm cú pháp Safari 15 không hiểu):
+
+| | File có class static block | `structuredClone` |
+|---|---|---|
+| Trước | 2 (runtime App Router của Next, three.js) | 1 |
+| Sau | 0 | 0 |
+
+`.at()` và `Object.hasOwn` (Safari 15.4) đã có polyfill sẵn của Next. Regex lookbehind và cờ `v`: không có.
+
+**Kiểm tra:** typecheck site đạt; `next build` site đạt; `qa/iphone-2026-12-17/phone.mjs` (Chrome giả lập iPhone 8, tắt Fullscreen API như iPhone): mở danh sách vẫn 375 px, fullscreen bật/tắt đúng (khung 375 × 667, thoát thì trả lại cuộn trang), nút AI ẩn khi chân khung nằm dưới nó, không có lỗi trang. **Chưa thử trên máy iOS 15 thật** (máy này không có WebKit cũ); bằng chứng là bundle không còn cú pháp Safari 15 không hiểu. Site thật cần build và deploy lại mới có hiệu lực.
 
 ## Hỏi đáp
 

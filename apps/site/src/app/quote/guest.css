@@ -1718,6 +1718,22 @@
   outline-offset: 2px;
 }
 
+/* The assistant's clickable choices under its newest reply (17/12). */
+.g-msg-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.g-msg-choices .g-chip-ask {
+  min-height: 44px;
+  height: auto;
+  padding: 8px 14px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.3;
+}
+
 .g-stage-chips {
   display: flex;
   flex-wrap: wrap;
@@ -3776,6 +3792,18 @@
 @media (max-width: 767px) {
   .g-ai-dock {
     bottom: calc(76px + env(safe-area-inset-bottom));
+    transition: opacity 160ms ease, transform 160ms ease;
+  }
+  /* The stage's foot (check chip, its list, the yellow alert) is passing under it: step aside (17/12). */
+  .g-ai-dock[data-away] {
+    opacity: 0;
+    transform: translateY(12px);
+    visibility: hidden;
+  }  /* Full screen has no summary bar, so the dock already sits above the foot there. */
+  .g-design:is([data-fake-full], :fullscreen) .g-ai-dock[data-away] {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
   }
 }
 /*
@@ -4511,6 +4539,50 @@
 .g-design::backdrop {
   background: var(--g-surface);
 }
+/*
+   iPhone (17/12): no browser there gives an element full screen, so the same button pins the workspace
+   over the page instead. Above the phone summary bar and the header; the "AI Assistant" dock (53) sits
+   inside the workspace, so it stays reachable.
+*/
+.g-design[data-fake-full] {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  width: auto;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--g-surface);
+  overflow: hidden;
+}
+/* Below 1024 the stage normally sizes to its content; in full screen it takes the height that is left. */
+@media (max-width: 1023px) {
+  .g-design:is([data-fake-full], :fullscreen) {
+    gap: 0;
+  }
+  .g-design:is([data-fake-full], :fullscreen) > .g-design-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .g-design:is([data-fake-full], :fullscreen) .g-stage {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+  .g-design:is([data-fake-full], :fullscreen) .g-stage-view,
+  .g-design:is([data-fake-full], :fullscreen) .g-stage-view:has(> .g-plan) {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+}
 
 /*
    The foot of the workspace (05/12): the design check chip, then one line for a refused change or the
@@ -4575,6 +4647,15 @@
 @media (max-width: 767px) {
   .g-stage-foot {
     flex-wrap: wrap;
+  }
+  /*
+     iPhone (17/12): the chip row takes the whole line and may shrink. With `flex: none` it grew to the
+     width of the opened list's longest sentence (715 px on a 375 px phone), and Safari then zoomed the
+     whole page out to fit it.
+  */
+  .g-stage-foot > .g-stage-chips {
+    flex: 1 1 100%;
+    min-width: 0;
   }
   .g-stage-alert {
     border-radius: 12px;

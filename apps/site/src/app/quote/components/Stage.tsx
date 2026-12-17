@@ -33,6 +33,14 @@ import {
   IconRuler,
 } from './icons';
 
+/** The prefixed Fullscreen API of older (iPad) Safari; the standard one is in the DOM typings. */
+type WebkitDocument = Document & {
+  webkitFullscreenEnabled?: boolean;
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => void;
+};
+type WebkitElement = HTMLElement & { webkitRequestFullscreen?: () => void };
+
 type View = '2d' | '3d';
 
 /** `short` is what the tab shows (05/12, a compact toolbar); `label` stays its accessible name. */
@@ -162,8 +170,9 @@ function webglAvailable(): boolean {
  *
  * **Full screen** (05/12) is not in the toolbar: it is its own button at the stage's top-right corner,
  * on both tabs. It puts the whole workspace — rail, tools card, stage and assistant — on the screen with
- * the Fullscreen API, and the same button (or Esc) leaves it. It is not drawn where the browser cannot
- * do it (`document.fullscreenEnabled` is false, as on an iPhone).
+ * the Fullscreen API, and the same button (or Esc) leaves it. Where the browser has no element full
+ * screen — every iPhone browser, Safari and Chrome alike (17/12) — the button still shows and pins the
+ * workspace over the page instead (`data-fake-full` on `.g-design`, fixed to the viewport).
  *
  * The four and the fold button sit in `.g-stage-tools` and keep their place (hidden) on the 2D tab, so
  * the toolbar does not move when the visitor switches views; the chosen view mode and the dimensions
@@ -210,29 +219,70 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
   const [row, setRow] = useState(true);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const fullBtn = useRef<HTMLButtonElement | null>(null);
-  /** `null` until mounted: the server cannot know whether the browser allows full screen. */
-  const [canFull, setCanFull] = useState<boolean | null>(null);
+  /**
+   * `null` until mounted: the server cannot know how the browser does full screen. `api` is the standard
+   * Fullscreen API, `webkit` the prefixed one older iPad Safari has, `fake` a fixed overlay for iPhone.
+   */
+  const [fullMode, setFullMode] = useState<'api' | 'webkit' | 'fake' | null>(null);
   const [isFull, setIsFull] = useState(false);
   const bp = usePanels((s) => s.bp);
   const leftOpen = usePanels((s) => s.leftOpen);
 
   /* Follows the browser, so Esc or the browser's own control also flips the button back. */
   useEffect(() => {
-    setCanFull(document.fullscreenEnabled === true);
-    const sync = () => setIsFull(document.fullscreenElement !== null);
+    const doc = document as WebkitDocument;
+    setFullMode(
+      document.fullscreenEnabled === true ? 'api' : doc.webkitFullscreenEnabled === true ? 'webkit' : 'fake',
+    );
+    const sync = () =>
+      setIsFull((document.fullscreenElement ?? doc.webkitFullscreenElement ?? null) !== null);
     sync();
     document.addEventListener('fullscreenchange', sync);
-    return () => document.removeEventListener('fullscreenchange', sync);
+    document.addEventListener('webkitfullscreenchange', sync);
+    return () => {
+      document.removeEventListener('fullscreenchange', sync);
+      document.removeEventListener('webkitfullscreenchange', sync);
+    };
   }, []);
 
+  /* The overlay: Esc leaves it like real full screen, and the page under it does not scroll. */
+  useEffect(() => {
+    if (fullMode !== 'fake' || !isFull) return;
+    const target = fullBtn.current?.closest<HTMLElement>('.g-design') ?? null;
+    target?.setAttribute('data-fake-full', '');
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = 'hidden';
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsFull(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      target?.removeAttribute('data-fake-full');
+      root.style.overflow = before;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [fullMode, isFull]);
+
   const toggleFull = () => {
-    if (document.fullscreenElement !== null) {
+    if (fullMode === 'fake') {
+      setIsFull((on) => !on);
+      return;
+    }
+    const doc = document as WebkitDocument;
+    if (document.fullscreenElement != null) {
       void document.exitFullscreen().catch(() => undefined);
       return;
     }
+    if (doc.webkitFullscreenElement != null) {
+      doc.webkitExitFullscreen?.();
+      return;
+    }
     // The workspace, not the stage alone: the tools and the assistant stay reachable in full screen.
-    const target = fullBtn.current?.closest<HTMLElement>('.g-design') ?? null;
-    void target?.requestFullscreen().catch(() => undefined);
+    const target = (fullBtn.current?.closest<HTMLElement>('.g-design') ?? null) as WebkitElement | null;
+    if (target === null) return;
+    if (fullMode === 'webkit') target.webkitRequestFullscreen?.();
+    else void target.requestFullscreen().catch(() => undefined);
   };
 
   useEffect(() => {
@@ -492,7 +542,7 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
           </div>
         )}
         {/* Full screen: its own corner, top-right of the view, on both tabs (05/12). */}
-        {canFull === true ? (
+        {fullMode !== null ? (
           <button
             ref={fullBtn}
             type="button"
