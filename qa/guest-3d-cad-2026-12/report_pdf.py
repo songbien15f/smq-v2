@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Dựng PDF từ docs/reports/2026-12-11-guest-3d-cad.md: ảnh nhúng thẳng, trước/sau cạnh nhau, có bảng thuật ngữ.
+"""Dựng PDF từ một report Markdown trong docs/reports: ảnh nhúng thẳng, trước/sau cạnh nhau, có bảng thuật ngữ.
 
-Chạy: python qa/guest-3d-cad-2026-12/report_pdf.py
-Ra:   docs/reports/2026-12-11-guest-3d-cad.html (tạm) và docs/reports/2026-12-11-guest-3d-cad.pdf
+Chạy: python -I qa/guest-3d-cad-2026-12/report_pdf.py [tên-file.md]
+      mặc định guest-3d-cad.md (tài liệu tham khảo sống, cập nhật mỗi lần sửa 3D Guest);
+      2026-12-11-guest-3d-cad.md dựng lại report gốc ngày 11/12.
+Ra:   cùng tên, đuôi .pdf, trong docs/reports.
 """
 import shutil
 import html, os, re, subprocess, sys
@@ -15,9 +17,9 @@ from glossary_art import PHOTO_CAP, art_for  # noqa: E402
 
 ROOT = HERE.parent.parent
 REPORTS = ROOT / 'docs' / 'reports'
-SRC = REPORTS / '2026-12-11-guest-3d-cad.md'
-OUT_HTML = REPORTS / '2026-12-11-guest-3d-cad.html'
-OUT_PDF = REPORTS / '2026-12-11-guest-3d-cad.pdf'
+SRC = REPORTS / (sys.argv[1] if len(sys.argv) > 1 else 'guest-3d-cad.md')
+OUT_HTML = SRC.with_suffix('.html')
+OUT_PDF = SRC.with_suffix('.pdf')
 TMP_PDF = REPORTS / '_tmp-guest-3d-cad.pdf'
 CHROME = r'C:\Program Files\Google\Chrome\Application\chrome.exe'
 
@@ -274,7 +276,7 @@ def main():
     H = [f'<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
          f'<style>{CSS}</style></head><body>']
     H.append(f'''<div class="cover"><h1>{html.escape(title)}</h1>
-<div class="sub">SmartQuote v2 — trang Guest (/quote) · Report so sánh ảnh trước / sau cho Task 0–9 (FOR_DUY.docx)</div>
+<div class="sub">SmartQuote v2 — trang Guest (/quote) · Ảnh trước / sau theo FOR_DUY.docx và các câu hỏi bổ sung</div>
 {render_blocks(intro)}
 <div class="box"><b>Cách đọc so sánh.</b> Mỗi cặp ảnh đặt cạnh nhau: bên trái nhãn xám <b>Trước</b>, bên phải nhãn vàng
 <b>Sau</b>; hai ảnh cùng góc máy. Dòng chữ nhỏ dưới ảnh là thư mục / tên file (ví dụ <code>baseline / garage-apex</code> =
@@ -303,9 +305,8 @@ không đổi; riêng lựa chọn ống xả PVC/thép (Task 4) có ảnh hư�
         out = OUT_PDF.with_name(OUT_PDF.stem + '-moi.pdf')
         os.replace(TMP_PDF, out)
         print('PDF cu dang mo - ghi ban moi ra', out.name)
+    OUT_HTML.unlink(missing_ok=True)
     print('written', out, os.path.getsize(out) // 1024, 'KB')
-    return
-    print('written', OUT_PDF, os.path.getsize(OUT_PDF) // 1024, 'KB')
 
 
 if __name__ == '__main__':

@@ -1,0 +1,459 @@
+# Guest 3D — tài liệu tham khảo (chi tiết theo CAD khách)
+
+Tài liệu **sống**: mỗi lần sửa 3D trang Guest (`/quote`) thì cập nhật vào file này rồi dựng lại PDF bằng
+`python -I qa/guest-3d-cad-2026-12/report_pdf.py` → `docs/reports/guest-3d-cad.pdf`.
+Các report theo ngày (`2026-12-11-guest-3d-cad.md`, `2026-12-17-*.md`…) giữ nguyên làm lịch sử; chỗ nào lệch thì **file này đúng**.
+
+Spec: `docs/specs/guest-3d-chi-tiet-cad.md` · Plan: `docs/plans/guest-3d-chi-tiet-cad.md`
+
+Ảnh chụp bằng `node qa/guest-3d-cad-2026-12/capture.mjs --label <nhãn>` (site 3063 + api 3060 đang chạy).
+Ba mẫu: `garage` (gable 9000 × 12000, cửa cuốn trước + cửa đi bên trái), `skillion` (6000 × 9000),
+`carport` (6000 × 6000, mái gable trên cột). Góc cận cảnh đặt bằng `window.__sqQaCamera` (chỉ có ở bản dev),
+nên ảnh trước/sau cùng một góc máy.
+
+## Tóm tắt hiện trạng
+
+| # | Hạng mục (FOR_DUY / câu hỏi thêm) | Hiện trạng | Mục |
+|---|---|---|---|
+| 1 | Flashing 1 mm, thép góc, ridge đè barge | Xong 11/12 | Task 3 |
+| 2 | Ống xả PVC Ø100 luôn trắng / thép 100×75, cách góc 100 | Xong 11/12; màu trắng sửa lại 17/12 (vật liệu nhựa) | Task 4, Bổ sung 17/12 |
+| 3 | Máng xối 150/150/100, mái chìa 50 | Xong 11/12 | Task 5 |
+| 4 | "2 hàng girt cách đỉnh 150" | **2 xà gồ nóc**, cách đỉnh 150 dọc dốc (17/12); bỏ girt đầu hồi | Task 8 |
+| 5 | Tôn tường ngoài mép slab, cột cách mép 100 | Xong 11/12 | Task 6 |
+| 6 | Cao độ girt tường 200 / 2100 / +1200 | Xong 14/12 | Bổ sung 14/12 |
+| 7 | Cột C, girt top-hat, eave Cee, bỏ gusset | Xong 11/12; top-hat vẽ ngược, sửa đúng CAD 17/12 | Task 7, Bổ sung 17/12 |
+| 8 | Tôn mái có sóng, ô "Roof sheeting" | Xong 11/12 | Task 9 |
+| 9 | Kèo vẽ khối đặc | Giữ nguyên — Quotec cũng vẽ đặc | Hỏi đáp |
+| 10 | Giằng gió chữ X đi qua cửa sổ | Khách chốt 17/12: **bay có giằng không được gắn cửa sổ**; trang Guest tự dời cửa sổ / báo lỗi. Giằng và BOM không đổi | Bổ sung 17/12 — Cửa sổ không vào bay có giằng |
+| 11 | End wall chỉ 1 ô có giằng | Đúng: mỗi end wall 1 ô; X thứ hai thấy trong ảnh là end wall đối diện nhìn xuyên khung | Hỏi đáp |
+
+## Lịch sử cập nhật
+
+| Ngày | Thay đổi |
+|---|---|
+| 11/12 | Task 0–9 theo FOR_DUY.docx |
+| 14/12 | Cao độ girt tường 200 / 2100 / +1200 |
+| 17/12 | Ống PVC vật liệu nhựa (trắng); top-hat đúng CAD; 2 xà gồ nóc thay girt đầu hồi; thêm mục Hỏi đáp; gộp thành tài liệu này |
+| 17/12 | Cửa sổ không được đặt vào bay / ô có giằng gió (khách xác nhận), AI Assistant cũng theo luật này; kiểm tra end wall chỉ 1 ô giằng |
+
+## Task 0 — Ảnh "trước" (baseline)
+
+Thư mục: `docs/reports/img/guest-3d-cad/baseline/`
+
+| Góc | garage | skillion | carport |
+|---|---|---|---|
+| Tổng thể | ![](img/guest-3d-cad/baseline/garage-home.png) | ![](img/guest-3d-cad/baseline/skillion-home.png) | ![](img/guest-3d-cad/baseline/carport-home.png) |
+| Góc trước-trái (máng, ống xối, ốp góc) | ![](img/guest-3d-cad/baseline/garage-corner.png) | ![](img/guest-3d-cad/baseline/skillion-corner.png) | ![](img/guest-3d-cad/baseline/carport-corner.png) |
+| Chân tường (mép sàn, tôn, cột) | ![](img/guest-3d-cad/baseline/garage-base.png) | ![](img/guest-3d-cad/baseline/skillion-base.png) | ![](img/guest-3d-cad/baseline/carport-base.png) |
+| Đỉnh hồi (diềm mái, úp nóc) | ![](img/guest-3d-cad/baseline/garage-apex.png) | ![](img/guest-3d-cad/baseline/skillion-apex.png) | ![](img/guest-3d-cad/baseline/carport-apex.png) |
+| Khung — góc mái hiên | ![](img/guest-3d-cad/baseline/garage-frame-eave.png) | ![](img/guest-3d-cad/baseline/skillion-frame-eave.png) | ![](img/guest-3d-cad/baseline/carport-frame-eave.png) |
+| Khung — vách hồi | ![](img/guest-3d-cad/baseline/garage-frame-gable.png) | ![](img/guest-3d-cad/baseline/skillion-frame-gable.png) | ![](img/guest-3d-cad/baseline/carport-frame-gable.png) |
+
+Những gì thấy được trên ảnh "trước", khớp với phản hồi trong FOR_DUY.docx:
+
+- Cột và xà là hộp đặc, không phải tiết diện chữ C; xà gồ tường là thanh hộp, không phải top-hat.
+- Tôn tường đứng **trong** mép sàn, sàn lộ ra ngoài chân tường (`garage-base`).
+- Ống xối là trụ tròn đen, đứng cách tường; không có lựa chọn PVC/thép.
+- Máng xối là một thanh hộp, không có 3 mặt và nắp hai đầu.
+- Chế độ xem chỉ có Full / No roof / Frame — chưa có "No wall" và "No options".
+
+## Task 1 — Chế độ xem "No wall" và "No options"
+
+Sửa: `packages/viewer3d/src/Shed3D.tsx` (`ViewMode` thêm `no-wall`, `no-options`; `viewModeLayers(mode)` trả
+`{roof, walls, options}`; tuỳ chọn gắn vào tường — `horizontal_cladding`, `dividing_wall`, `gable_infill`,
+`stable` — ẩn cùng tường), `apps/site/src/app/quote/components/Stage.tsx` (menu View mode: Full, No roof,
+No wall, No options, Frame), `icons.tsx` (`IconNoWall`, `IconNoOptions`).
+
+| Trước (menu chỉ có Full / No roof / Frame) | Sau — No wall |
+|---|---|
+| ![](img/guest-3d-cad/baseline/garage-mode-no-roof.png) | ![](img/guest-3d-cad/t1/garage-mode-no-wall.png) |
+
+Ghi chú: thiết kế Guest **chưa mang tuỳ chọn** (extras; `packages/contracts/src/guest.ts:152`, slice G-h), nên trên
+trang Guest "No options" hiện vẽ giống Full ([ảnh](img/guest-3d-cad/t1/garage-mode-no-options.png)). Chế độ đã sẵn
+cho khi extras có mặt; dealer không dùng menu này (vẫn đi qua `showRoof`).
+
+## Task 2 — Thư viện mặt cắt `packages/core/src/domain/sections.ts`
+
+Không đổi hình vẽ (chưa nối vào `structureParts`). Có các hàm:
+
+- `bentPlate(path, t, align)` — làm dày một đường gấp thành tấm kín, góc gấp vát (mitre) nên độ dày đều.
+- `cSection(200, 100, 20, 2)`, `topHat(100, 100, 30, 20, 1)`, `gutterChannel(150, 150, 100, 1)`,
+  `angleSection(100, 100, 1)`.
+- `sectionMember(kind, section, from, to, roll, color, finish)` — đùn mặt cắt dọc một đoạn, trả về `StructurePart`
+  có `outline`, đúng kiểu `PartMesh.OutlinePart` đang vẽ.
+
+Kiểm tra bằng script tạm (so với `THREE.Euler` thật): bbox C = 100 × 200, máng = 150 × 150, góc = 100 × 100; diện
+tích thép C 864 mm², máng 398 mm², góc 199 mm² — khớp chu vi × độ dày. Trục z cục bộ trùng hướng thanh với thanh
+ngang, đứng, dọc −z, nghiêng và có roll 0,7 rad. Vì vậy bỏ bước "probe tạm trong `structureParts`" của plan.
+
+## Task 3 — Flashing dày 1 mm, thép góc, ridge đè barge, dây giằng bản dẹt
+
+Sửa trong `packages/core/src/domain/structure3d.ts`:
+
+- `FLASHING_THICK` 3 → **1 mm**, thêm `FLASHING_GAP = 1` (khe giữa flashing và tôn, không bao giờ chung mặt).
+- **Corner flashing** (`cornerTrimParts`): trước là 2 tấm phẳng 60 mm/góc, nay **1 thép góc 100 × 100 × 1**
+  (`angleMember`) ôm sát góc, cách tôn 1 mm. Kind `corner-trim-<góc>` (bỏ hậu tố `-x`/`-z`).
+- **Barge** (`bargeParts`): trước là nắp + chân rời, dừng trước ridge; nay **1 thép góc 100 × 100 × 1** mỗi cạnh dốc,
+  cánh nằm trên mái + cánh thả 100 mm vuông góc mái, chạy từ mép máng xối **lên tới đỉnh**. Skillion: 2 thanh dốc
+  chạy hết chiều dốc + 1 thanh dọc mép cao, đè lên đầu 2 thanh dốc. Số thanh vẫn khớp bill (KNOWN-DEVIATIONS row 58).
+- **Ridge cap**: cánh 175 → **150 mm**, nâng thêm một lớp flashing và dài quá mép mái mỗi đầu, nên **đè lên barge**
+  (thứ tự lắp thật) — không còn hai mặt chung mặt phẳng ở đỉnh.
+- **Giằng gió** (`braceBar`, `bracingParts`): thanh vuông 30 mm → **dây đai 50 × 1 mm** (`BRACE_STRAP_WIDTH/THICK`),
+  bản nằm phẳng trong mặt tường (pháp tuyến x), mặt hồi (z) hoặc mặt mái (pháp tuyến mặt dốc). `braceBar` thêm tham
+  số tùy chọn `normal`; không có `normal` thì vẫn như cũ (knee brace).
+
+Test: sửa giá trị mong đợi trong `structure3d.test.ts` (barge 4 thanh có `outline`, góc 4 thanh, đầu dây mái cách
+xà gồ 1,5 mm, công thức trục x của test bracing tính cả γ); thay test "dừng ở máng xối" và "bắt đầu nơi ridge dừng"
+bằng bản đúng với hình mới. `pnpm --filter @sq/core test`: 1289 pass.
+
+| Trước | Sau |
+|---|---|
+| ![](img/guest-3d-cad/baseline/garage-apex.png) | ![](img/guest-3d-cad/t3/garage-apex.png) |
+| ![](img/guest-3d-cad/baseline/garage-corner.png) | ![](img/guest-3d-cad/t3/garage-corner.png) |
+| ![](img/guest-3d-cad/baseline/skillion-apex.png) | ![](img/guest-3d-cad/t3/skillion-apex.png) |
+| ![](img/guest-3d-cad/baseline/garage-frame-gable.png) | ![](img/guest-3d-cad/t3/garage-frame-gable.png) |
+
+Ghi chú khi soi ảnh: ở góc nhà, một cánh thép góc hiện xám nhạt và trơn — đó là kim loại phản chiếu trời (ảnh
+baseline cũng vậy), không phải lỗ; tọa độ đã kiểm bằng script (cánh ôm x/z = −2…−1, dài 100). Không thấy nhấp nháy
+ở chỗ ridge đè barge. `capture.mjs` có thêm `--cams '<json>' [--mode ...]` để chụp góc tùy ý.
+
+## Task 4 — Ống xả (downpipe): PVC Ø100 trắng / thép 100×75, cách góc 100
+
+**Kiểm tra sổ giá** (`data/price-books/fe5a7cae…eb8.db`, bảng `downpipe`):
+- `downpipe_kind = PVC` chỉ có một cỡ là `90mm RND`, và chỉ màu White.
+- `STEEL` có hai cỡ `100x50` và `100x75`, mỗi cỡ 34 màu.
+- BOM `lib/bom/groups/gutter.ts:33` mặc định là PVC, và dòng 128 coi `downpipeType` rỗng là PVC.
+
+**Đã sửa:**
+- `structure3d.ts`:
+  - PVC vẽ thành ống tròn **Ø100, luôn màu trắng** (`DOWNPIPE_PVC_COLOR`), bất kể màu trim. Sổ giá ghi 90mm, nhưng ống được vẽ Ø100 theo FOR_DUY.
+  - Thép vẽ hộp 100×75: mặt 100 nằm dọc tường, sâu 75 ra ngoài, theo màu downpipe.
+  - Mép gần của ống cách tường đầu hồi **100 mm** (`DOWNPIPE_CORNER_CLEAR`) cho cả hai loại. Trước đây tâm ống nằm ở 500.
+  - `DOWNPIPE_INSET = 500` vẫn giữ cho bản vẽ 2D (elevation/planPage), vì phần 2D đang đóng băng.
+- Contracts và `domain/guest.ts`: thêm `building.downpipe: 'pvc' | 'steel'`.
+  - Giá trị này ánh xạ sang `ShedConfig.downpipeType` `PVC`/`STEEL`.
+  - Thiết kế cũ được nâng lên thành `'pvc'`.
+  - **Lựa chọn này có ảnh hưởng tới giá** (chấp nhận theo Q6).
+- Trang Guest:
+  - Mục "Downpipe" (PVC / Steel) nằm dưới "Wall sheeting".
+  - Bảng tóm tắt có dòng "Downpipe: PVC (white) / Steel 100 × 75".
+  - Ở phần chọn màu:
+    - Khi đang dùng PVC, mục Downpipe hiện "White — PVC downpipes are white" và không cho chọn màu.
+    - Mục Trim có thêm ghi chú rằng ống PVC vẫn giữ màu trắng.
+    - Chọn Steel thì 30 ô màu hiện lại.
+
+**Kiểm tra:**
+- Toàn bộ test core: 1290 passed.
+- Typecheck pass cho contracts, core và site.
+- `qa/guest-3d-cad-2026-12/probe-downpipe.mjs` xác nhận:
+  - Chọn Steel thì localStorage lưu `steel`.
+  - Khi là PVC, mục màu Downpipe không có ô màu nào; khi là Steel thì có 30 ô.
+  - Không có lỗi trên trang.
+
+| PVC (mặc định) | Steel |
+|---|---|
+| ![](img/guest-3d-cad/t4/garage-pipetop.png) | ![](img/guest-3d-cad/t4-steel/garage-pipetop.png) |
+| ![](img/guest-3d-cad/t4/garage-pipe.png) | ![](img/guest-3d-cad/t4-steel/garage-pipe.png) |
+
+Ảnh trước (ống đặt ở 500 từ góc, PVC theo màu trim): ![](img/guest-3d-cad/baseline/garage-corner.png)
+
+***Sửa 17/12:*** ống PVC trông xám vì được vẽ bằng vật liệu *kim loại bóng*, phản chiếu nền xám. Nay dùng vật liệu **nhựa** (`finish: 'plastic'`, metalness 0, roughness 0.4) nên hiện trắng. Ống thép 100×75 vẫn là kim loại. Xem mục "Bổ sung 17/12 — Ống PVC hiện màu trắng".
+
+## Task 5 — Máng xối 3 mặt 150/150/100 + mái chìa 50
+
+**Sửa gì** (`packages/core/src/domain/structure3d.ts`):
+- Máng không còn là khối hộp 115 × 100. Giờ là **máng hở bằng tôn 1 mm** (`sectionMember(gutterChannel(150, 150, 100, 1))`):
+  - rộng **150** tính từ tường ra;
+  - mặt ngoài cao **150**, mặt sát tường cao **100**.
+- Mỗi đầu máng có **nắp chặn** (`gutter-end-<bên>-front/back`): hình thang 150 × 150 / 100, dày 1 mm.
+- Đỉnh mặt sát tường nằm dưới mặt dưới tôn mái **2 mm** (`GUTTER_TOP_GAP`).
+- **Mái chìa 50** qua mặt ngoài tôn tường (`EAVE_SIDE = 50`, trước đây 105). Mép tôn mái rơi vào lòng máng, thấp hơn đỉnh mặt ngoài, nên nước chảy vào máng.
+- Ống xả vẫn cắm lên qua đáy máng 10 mm (`DOWNPIPE_INTO_GUTTER`).
+- Mái lệch (skillion) chỉ có máng ở phía thấp.
+- `KNOWN-DEVIATIONS.md` thêm dòng **83**: hình 3D là 150, sổ giá vẫn là `115 Quad`. BOM không đổi.
+
+**Kiểm tra**:
+- `pnpm --filter @sq/core typecheck`: qua.
+- `vitest src/domain`: **709/709** qua.
+- Đã cập nhật test cũ, không thêm file test mới:
+  - hình máng là outline 8 điểm (không phải box);
+  - 2 máng + 4 nắp dày 1;
+  - đỉnh mặt sau = mặt dưới tôn − 2;
+  - mép tôn nằm giữa đáy và đỉnh mặt ngoài;
+  - `EAVE_SIDE = 50`.
+
+| Trước (baseline) | Sau (t5) |
+|---|---|
+| ![](img/guest-3d-cad/baseline/garage-corner.png) | ![](img/guest-3d-cad/t5/garage-eaveend.png) |
+| — | ![](img/guest-3d-cad/t5/garage-eave.png) |
+| — | ![](img/guest-3d-cad/t5/garage-eavetop.png) |
+| ![](img/guest-3d-cad/baseline/skillion-corner.png) | ![](img/guest-3d-cad/t5/skillion-eaveend.png) |
+
+Ở ảnh `garage-eaveend` thấy được:
+- nắp đầu máng hình thang (mặt ngoài cao hơn mặt sát tường);
+- mép tôn mái chìa ra một đoạn ngắn, nằm trong lòng máng;
+- barge đi tới mặt ngoài máng.
+
+## Task 6 — Tôn tường đứng ngoài mép slab, cột cách mép slab 100
+
+**Đổi hệ quy chiếu** (spec R1–R3, Q7). Nhịp × dài là kích thước slab. Mép slab là mặt ngoài girt, gọi là "đường tường". Tôn nằm ngoài đường tường.
+
+**Thay đổi**:
+- `walls.ts`:
+  - thêm `WALL_SHEET_DEPTH = 50` và `WALL_SKIRT = 50`;
+  - gốc mỗi tường dời ra ngoài 50: trước `[0,0,−50]`, sau `[span,0,len+50]`, trái `[−50,0,len]`, phải `[span+50,0,0]`;
+  - `width`, `height` và lỗ cửa giữ nguyên, nên 2D không đổi.
+- `structure3d.ts`:
+  - `FRAME_LINE = 100`: mặt ngoài cột cách mép slab 100 (trước là 150 tính từ mặt ngoài tôn);
+  - girt nằm trong khe 0–100;
+  - các chi tiết gắn ngoài tôn (máng, ống xả, nẹp góc, barge, nẹp chân) đo từ mặt ngoài tôn, tức −50 / span+50;
+  - mái chìa: `EAVE_SIDE` = 100 tính từ đường tường, vẫn là 50 tính từ mặt ngoài tôn;
+  - `EAVE_GABLE` = 51;
+  - nẹp góc và nẹp chân xuống tới y = −50;
+  - tam giác đầu hồi nằm trong mặt phẳng tôn đầu hồi;
+  - ống xả carport (không có tôn) bắt vào đường tường.
+- `Shed3D.tsx`:
+  - tôn tường kéo xuống y = −50;
+  - tường đầu hồi chạy thêm 50 qua mỗi góc, nên góc kín;
+  - lỗ cửa sát sàn cắt xuống tới −50.
+- Slab giữ đúng nhịp × dài (Q7): 50 mm trên của slab bị tôn che, 50 mm dưới lộ ra.
+
+**Kiểm tra**:
+- `pnpm --filter @sq/core typecheck`: qua.
+- `vitest` toàn bộ core: **1290 qua**, 16 bỏ qua.
+- `viewer3d` typecheck + build: qua.
+- Đã cập nhật test cũ, không thêm file mới:
+  - vị trí gốc tường (`walls.test.ts`, kể cả bản tham chiếu "behaviour-preserving");
+  - `FRAME_LINE = 100`;
+  - mặt sau máng và ống xả đo từ mặt ngoài tôn;
+  - nẹp góc và nẹp chân bắt đầu ở −50;
+  - `EAVE_SIDE = 100`.
+
+| Trước (baseline) | Sau (t6) |
+|---|---|
+| ![](img/guest-3d-cad/baseline/garage-base.png) | ![](img/guest-3d-cad/t6/garage-foot.png) |
+| ![](img/guest-3d-cad/baseline/garage-base.png) | ![](img/guest-3d-cad/t6/garage-doorfoot.png) |
+| ![](img/guest-3d-cad/baseline/garage-corner.png) | ![](img/guest-3d-cad/t6/garage-corner.png) |
+| ![](img/guest-3d-cad/t5/garage-eaveend.png) | ![](img/guest-3d-cad/t6/garage-eaveend.png) |
+| ![](img/guest-3d-cad/t5/skillion-eaveend.png) | ![](img/guest-3d-cad/t6/skillion-eaveend.png) |
+| ![](img/guest-3d-cad/baseline/carport-corner.png) | ![](img/guest-3d-cad/t6/carport-corner.png) |
+
+Trong ảnh `garage-foot` và `garage-doorfoot`:
+- tôn phủ qua mép slab;
+- dưới chân tôn còn thấy dải slab xám;
+- ở cửa cuốn, tôn được cắt tới sát đất và không che cánh cửa.
+
+Ở góc mái, máng, barge và ống xả vẫn khớp nhau sau khi dời mặt phẳng.
+
+## Task 7 — Cột C, girt top-hat, eave Cee, bỏ gusset
+
+**Thay đổi** (spec R3, R4, R15, R16, Q2) trong `structure3d.ts`:
+- **Cột khung và cột đầu hồi là thép C 200×100×20×2**, vẽ bằng 3 tấm (web và 2 cánh); kèo vẫn là khối đặc.
+  - Cột khung: bụng C nằm phía ngoài khung (phía đầu nhà ở hai khung cuối), cánh quay vào trong. `FRAME_Z_INSET = 150` là đường tâm khung ở hai đầu.
+  - Cột đầu hồi (mullion): bụng sâu 200 theo trục z, cánh rộng 100 theo x.
+  - Các chỗ đo theo cột (giằng, khung cửa, girt cắt quanh cột) giờ dùng bề rộng cánh 100 (`COLUMN_FLANGE`).
+- **Girt tường là top-hat**, áp mặt ngoài cột (`FRAME_LINE`), cách tôn 1 mm để tránh nhấp nháy khi render.
+  - **Sửa 17/12:** bản 11/12 vẽ **ngược** (mặt rộng 100 áp tôn, 2 chân 30 áp cột, dải cao 160). Nay đúng CAD: **đế 100** có 2 cánh 20 áp cột, 2 vách vát vào **đỉnh 30** hướng ra tôn, sâu 98 (`GIRT_BAND = 100`). Xem "Bổ sung 17/12 — Tiết diện top-hat".
+- **Eave Cee** `cSection(200, 100, 20, 2)` dọc đỉnh mỗi tường hông thay cho hàng purlin mái hiên (KNOWN-DEVIATIONS dòng 84).
+  - Mái 2 dốc 4 hàng giờ còn 5 thanh purlin (trước là 7).
+  - Mái 1 dốc bỏ cả 2 hàng ở mép.
+  - Hàng girt hông nào chạm eave Cee thì bỏ.
+- **Tường đầu hồi bỏ hàng girt trên cùng** (Q2). **Sửa 17/12:** phần tam giác đầu hồi không còn girt riêng (xem Task 8).
+  - Nếu tường chỉ có 1 hàng girt thì giữ lại hàng đó, vì không còn hàng nào khác.
+- **Bỏ gusset** (KNOWN-DEVIATIONS dòng 85):
+  - không có knee brace thì không vẽ gì thay thế;
+  - knee brace vướng cửa đầu hồi thì chỉ bỏ brace;
+  - đã xoá `gussetPart` và `GUSSET_LEG`.
+- BOM không đổi.
+
+**Kiểm tra**:
+- `pnpm --filter @sq/core typecheck`: qua.
+- `vitest` toàn bộ core: **1290 qua**, 16 bỏ qua.
+- `viewer3d` typecheck + build: qua.
+- Đã sửa test cũ theo hành vi mới, không thêm file test mới:
+  - số purlin 7 → 5;
+  - girt đầu hồi 4 → 2;
+  - mullion 4 → 12 tấm;
+  - test gusset đổi thành "không có bracket";
+  - kích thước girt đo theo khung thế giới (`worldSize`).
+
+| Trước (baseline) | Sau (t7) |
+|---|---|
+| ![](img/guest-3d-cad/baseline/garage-frame-eave.png) | ![](img/guest-3d-cad/t7/garage-frame-eave.png) |
+| ![](img/guest-3d-cad/baseline/garage-frame-gable.png) | ![](img/guest-3d-cad/t7/garage-frame-gable.png) |
+| ![](img/guest-3d-cad/baseline/garage-mode-frame.png) | ![](img/guest-3d-cad/t7/garage-mode-frame.png) |
+| ![](img/guest-3d-cad/baseline/skillion-frame-eave.png) | ![](img/guest-3d-cad/t7/skillion-eave.png) |
+| ![](img/guest-3d-cad/baseline/carport-frame-eave.png) | ![](img/guest-3d-cad/t7/carport-frame-eave.png) |
+| ![](img/guest-3d-cad/t6/garage-foot.png) | ![](img/guest-3d-cad/t7/garage-foot.png) |
+
+Trong ảnh `frame-eave`:
+- đỉnh tường hông là eave Cee cao 200 thay cho thanh purlin vuông 75;
+- cột thấy rõ là C hở;
+- girt có mũ top-hat;
+- góc khung không còn tấm tam giác.
+
+## Task 8 — Hai xà gồ nóc cách đỉnh 150 (thay cho "girt đầu hồi")
+
+**Yêu cầu khách** (FOR_DUY mục 4): "vị trí này có 2 hàng girt cách đỉnh 150mm (tham khảo Quotec 3D)". Ảnh khách đánh dấu là **nóc mái**, hai vạch đỏ chạy **dọc nhà** hai bên đỉnh, tức là **2 thanh xà gồ** (khách gọi là "girt").
+
+**Lịch sử:**
+- 11/12: hiểu nhầm thành "2 hàng girt chạy song song kèo trên tường đầu hồi" (`girt-gable-1/2`, `GABLE_GIRT_TOP = 150`, khe `GABLE_GIRT_STEP = 150`).
+- 17/12 (lần 1): dời 2 hàng girt đầu hồi lên sát mái (cách đọc b). Đã bỏ ở lần 2.
+- **17/12 (lần 2, hiện hành):** đối chiếu ảnh Quotec, đổi sang 2 xà gồ nóc và **bỏ hẳn girt đầu hồi**.
+
+**Hiện hành** (`structure3d.ts`):
+- Hàng xà gồ nóc là **2 thanh**, mỗi mái một thanh, tâm cách đỉnh **150 mm đo dọc mặt dốc** (`RIDGE_PURLIN_OFFSET = 150`). Trước đó chỉ có 1 thanh ngay trên đường nóc.
+- Tam giác đầu hồi **không có girt riêng**; girt tường đầu hồi dừng dưới kèo như tường hông. Đã xoá `girt-gable-*` và `slopedGirtRuns`.
+- BOM **không đổi** (đang đóng băng); 3D vẽ 2 thanh nhưng BOM chưa kiểm xem đang đếm hàng nóc là 1 hay 2 thanh, ghi ở KNOWN-DEVIATIONS dòng 89.
+
+**Kiểm tra:** `@sq/core` 1294 test qua (thêm test "2 xà gồ nóc ở `span/2 ± 150·cos(dốc)`, không còn thanh ở giữa").
+
+Ảnh Quotec khách gửi tham khảo:
+
+![](img/ref-khach/quotec-noc.png)
+
+| Trước (1 thanh trên đỉnh, có girt đầu hồi) | Sau (2 xà gồ nóc, bỏ girt đầu hồi) |
+|---|---|
+| ![](img/guest-3d-cad/ridge-before/garage-ridge.png) | ![](img/guest-3d-cad/ridge-after/garage-ridge.png) |
+| ![](img/guest-3d-cad/ridge-before/garage-front.png) | ![](img/guest-3d-cad/ridge-after/garage-front.png) |
+
+## Task 9 — Tôn mái có sóng thật + chọn profile mái (R6)
+
+**Thay đổi**
+- **Viewer (`Shed3D.tsx`)**: trang Guest bật `ribbedWalls`. Ở chế độ này, mỗi mặt mái (`roof-left`, `roof-right`, `roof-single`) được vẽ bằng `RibbedRoof` thay cho hộp có texture.
+  - Dùng lại `ribGeometry` với trục `'y'`, nên sóng chạy từ máng lên nóc.
+  - Đỉnh sóng nằm đúng mặt trên của hộp cũ, nên nóc, barge và skylight giữ nguyên cao độ.
+  - Dealer không bật `ribbedWalls` nên vẫn dùng texture như cũ.
+- **Dữ liệu**: thêm `building.roofProfile?` (cùng 4 lựa chọn với tường) trong contract và `guest.ts`.
+  - `configFromGuestDesign` ghi tên profile vào `ShedConfig.roofProfile`.
+  - Thiết kế chưa chọn thì giữ profile của preset (`Corro`, `defaults.ts:124`).
+  - Bước sanitise giữ giá trị hợp lệ và bỏ giá trị lạ.
+- **UI**: thêm ô "Roof sheeting" ngay dưới "Wall sheeting", mặc định là Corrugated. Thêm dòng "Roof sheeting: …" trong Design summary.
+- **Giá (Q6)**: không đổi gì.
+  - Route Guest không trả giá ("No route answers a price", `apps/api/src/routes/guest.ts:25`).
+  - `configFromGuestDesign` chỉ được dùng để vẽ (`Stage.tsx`, `designOps.ts`) và trong `guestAssistant.ts`.
+  - Price book (`fe5a7cae…db`, `view_cost_sheeting`) chỉ có Corro, Lo-Rib, TL-5, không có Trimdek. Nếu sau này dùng cấu hình này để tính giá, mái Trimdek sẽ ra `SHEETING_PRICE_MISSING`, giống tường Trimdek hiện nay.
+
+**Hiệu năng** (`qa/guest-3d-cad-2026-12/perf.mjs`):
+- Cách đo: nhà gable 30 × 60 m, Chrome thật, kéo xoay 4 s, đo thời gian từng khung hình.
+- Kết quả: cả 4 profile đều khoảng **143–144 fps**, p95 **7,0 ms/khung**, 0 lỗi.
+- Chưa đo con số "trước" bằng cùng cách, nhưng con số "sau" đã vượt xa ngưỡng 30 fps nên không cần gộp mesh.
+
+**Kiểm tra**:
+- typecheck: contracts, core, viewer3d, site đều qua.
+- vitest core: 1290 qua.
+- Ô chọn nhận đúng Corrugated (mặc định), Trimdek, Lo-Rib, TL-5.
+
+| Trước (baseline, texture) | Sau (t9, sóng thật) |
+|---|---|
+| ![](img/guest-3d-cad/baseline/garage-top.png) | ![](img/guest-3d-cad/t9/garage-roof.png) |
+| ![](img/guest-3d-cad/baseline/garage-home.png) | ![](img/guest-3d-cad/t9/garage-soffit.png) |
+| — | ![](img/guest-3d-cad/t9/perf-tl-5.png) (30 × 60, TL-5) |
+
+## Bổ sung 14/12 — Cao độ hàng girt tường (200 / 2100 / +1200)
+
+**Lỗi:** 3D chia đều chiều cao cột cho `girtRows + 1`, nên hàng girt thấp nhất nằm khoảng 800–1 200 mm trên mặt slab, không có hàng sát chân cột.
+
+**Sửa** (`packages/core/src/domain/structure3d.ts`, hàm mới `wallGirtHeights`):
+- Hàng 1 ở **200**, hàng 2 ở **2 100**, các hàng sau cách nhau **1 200** (đo từ mặt slab đến tim girt).
+- Tường hông: dừng khi hàng tiếp theo chạm eave Cee.
+- Tường hồi: dừng dưới kèo đầu hồi (sửa 17/12: trước dừng dưới hàng girt hồi `girt-gable-2`, nay đã bỏ).
+- Hàng nào cắt qua cửa vẫn dừng ở khung cửa như trước.
+- BOM không đổi (đang đóng băng): số hàng vẽ có thể khác số hàng tính tiền, ghi ở KNOWN-DEVIATIONS dòng 87.
+
+Garage 9 × 12 m, cao 3 m, chế độ Frame:
+
+| Trước | Sau |
+|---|---|
+| ![](img/guest-3d-cad/girt-before/garage-girt-corner.png) | ![](img/guest-3d-cad/girt-after/garage-girt-corner.png) |
+| ![](img/guest-3d-cad/girt-before/garage-girt-gable.png) | ![](img/guest-3d-cad/girt-after/garage-girt-gable.png) |
+| ![](img/guest-3d-cad/girt-before/garage-girt-side.png) | ![](img/guest-3d-cad/girt-after/garage-girt-side.png) |
+
+Cùng nhà, cao 4,5 m (3 hàng: 200, 2 100, 3 300):
+
+| Trước | Sau |
+|---|---|
+| ![](img/guest-3d-cad/girt-before-h45/garage-girt-corner.png) | ![](img/guest-3d-cad/girt-after-h45/garage-girt-corner.png) |
+| ![](img/guest-3d-cad/girt-before-h45/garage-girt-gable.png) | ![](img/guest-3d-cad/girt-after-h45/garage-girt-gable.png) |
+| ![](img/guest-3d-cad/girt-before-h45/garage-girt-side.png) | ![](img/guest-3d-cad/girt-after-h45/garage-girt-side.png) |
+
+**Kiểm tra:** `pnpm --filter @sq/core typecheck` sạch; `vitest run src/domain` 711/711 pass (sửa 2 test cũ, thêm 2 test cho luật mới).
+
+## Bổ sung 17/12 — Ống PVC hiện màu trắng
+
+**Vấn đề:** code đặt màu `#ffffff` cho ống PVC nhưng vật liệu là `finish: 'metal'` (metalness 0.85), nên ống phản chiếu nền xám và trông như inox.
+
+**Sửa:**
+- `openings3d.ts`: thêm loại vật liệu `plastic`.
+- `structure3d.ts`: ống PVC dùng `plastic`; ống thép 100×75 vẫn `metal` và theo màu chọn.
+- `viewer3d/PartMesh.tsx`: `plastic` = metalness 0, roughness 0.4.
+
+| Trước | Sau |
+|---|---|
+| ![](img/pvc-white/before-base.png) | ![](img/pvc-white/after-base.png) |
+
+## Bổ sung 17/12 — Tiết diện top-hat đúng CAD
+
+**CAD khách:** đế rộng **100** có 2 cánh **20** áp cột, 2 vách vát vào đỉnh hẹp **30** áp tôn, sâu ~100.
+Bản 11/12 vẽ ngược (mặt rộng áp tôn, dải cao 160). Nay `sections.ts` `topHat` vẽ đúng chiều, sâu 98, `GIRT_BAND = 100`.
+Ngưỡng cao độ girt theo dải 100: test `wallGirtHeights(5749)`.
+
+![](img/ref-khach/cad-girt.png)
+
+| Trước | Sau |
+|---|---|
+| ![](img/guest-3d-cad/gable-before/garage-girt-end.png) | ![](img/guest-3d-cad/gable-after/garage-girt-end.png) |
+
+## Bổ sung 17/12 — Cửa sổ không vào bay có giằng
+
+**Khách xác nhận 17/12:** bay có giằng gió thì không được gắn cửa sổ. Desktop 3D cũng vậy: `SideWall3D.cs:98-147` chỉ vẽ giằng ở bay trống, nên cửa sổ và giằng không chung bay.
+
+**Không đổi:** chọn bay giằng vẫn theo luật 02/12 (`bracingPlan.ts`, cửa sổ không dời giằng), nên **BOM và giá không đổi**. Chỉ đổi chỗ được đặt cửa sổ.
+
+**Sửa** (`packages/core/src/domain/guest.ts`):
+- `guestWindowOnBracing(shed, opening)` — cửa sổ có chồng lên bay giằng (tường bên) hoặc ô giằng (end wall) không; dùng đúng `bracedBays` mà 3D vẽ.
+- `nearestLegalGuestOffset` — thêm / kéo / chọn vị trí / đổi tường / mở lại thiết kế: chỗ có giằng bị bỏ qua, tìm bay trống gần nhất. Không còn bay trống thì báo: *"Every bay on the left wall that could take this window has wind bracing, and a window can't go in a braced bay. Try another wall."*
+- `validateGuestDesign` — cửa sổ đã nằm trong bay giằng (vd. thêm cửa đi làm giằng dời sang bay đó) thì Design check báo: *"The window is in a bay with wind bracing on the left wall. Move it to a bay without bracing."*
+
+**AI Assistant cũng biết luật** (`apps/api/src/lib/guestAssistant.ts`):
+- Prompt thêm đoạn WIND BRACING: cửa sổ không vào bay / ô có giằng; tường bên giằng bay đầu + bay cuối, end wall 1 ô (trái trước, có cửa thì phải); cửa đi thì được, giằng tự dời. Khách xin cửa sổ vào bay có giằng → AI nói không được và gợi ý bay / ô trống gần nhất hoặc tường khác; không bao giờ dời hay bỏ giằng.
+- Mỗi lượt AI nhận thêm dòng vị trí giằng hiện tại, lấy từ `guestBracingSummary` (cùng luật 3D vẽ). Ví dụ garage 2 bay: *"Wind bracing (no window may sit here): left wall bay index 0, 1; right wall bay index 0, 1; front wall 3000–6000 mm …; back wall 3000–6000 mm …"*.
+- Lệnh của AI vẫn đi qua `nearestLegalGuestOffset` như thao tác tay, nên kể cả AI đặt sai thì trang vẫn dời cửa sổ hoặc từ chối.
+
+**Hệ quả cần biết:** nhà **2 bay** có cả 2 bay tường bên đều có giằng (bay đầu + bay cuối), nên **không gắn được cửa sổ ở tường bên** trừ khi một bay có cửa đi. Cửa sổ vẫn gắn được ở ô end wall không có giằng.
+
+| Trước (cửa sổ nằm trên X) | Sau (đặt vào bay 1 → tự dời sang bay 2) |
+|---|---|
+| ![](img/guest-3d-cad/hoi-dap/giang-cua-so-khung.png) | ![](img/window-bracing/after-left-frame.png) |
+
+Cửa lùa ở bay 1 đẩy giằng vào bay 2 — đúng chỗ cửa sổ, Design check báo lỗi:
+
+![](img/window-bracing/after-door-left-frame.png)
+
+## Hỏi đáp
+
+**Ô "Roof sheeting" nằm ở đâu?** Bảng thiết kế bên trái trang Guest, ngay dưới "Wall sheeting"; mặc định Corrugated. Design summary có dòng "Roof sheeting: …".
+
+**Ống PVC sao không trắng?** Lỗi vật liệu kim loại bóng — đã sửa 17/12 (xem trên).
+
+**"Mục 6 — Cao độ girt tường" là gì?** Quy tắc khách đưa: hàng girt 1 ở 200 mm, hàng 2 ở 2 100 mm, sau đó cứ +1 200 mm (đo từ mặt slab tới tim girt). Đã làm 14/12.
+
+**"Cách đỉnh 150" là gì?** Là 2 xà gồ nóc, mỗi bên đỉnh một thanh, tâm cách đỉnh 150 mm (Task 8). Không phải girt đầu hồi.
+
+**Kèo vẽ khối đặc có sai không?** Không sửa: ảnh Quotec khách gửi cũng vẽ kèo đặc. Cột đã vẽ thép C hở (Task 7).
+
+**Giằng gió chữ X đi qua cửa sổ là đúng hay sai?** (hỏi 17/12 — *đã đổi theo khách cùng ngày, xem "Bổ sung 17/12 — Cửa sổ không vào bay có giằng"; phần dưới là câu trả lời lúc đó*)
+- **Đúng theo luật đã chốt 02/12** (`docs/bom-later/2026-12-02-bom-bracing-fix.md` Q3): bay có **cửa đi** (cuốn, trượt, PA) thì bỏ/dời giằng; **cửa sổ không tính**. Desktop cũng chỉ bỏ giằng ở cửa cuốn/cửa trượt. Code: `domain/bracingPlan.ts` `isDoor`.
+- Giằng là dây dẹt nằm trong mặt phẳng girt, phía trong tôn; cửa sổ nằm ở mặt tôn. Nên trên 3D thấy dây X chạy sau kính, trông như "dính" vào cửa sổ, nhưng hai thứ không chạm nhau.
+- Ngoài thực tế: dây giằng đi sau cửa sổ vẫn chịu lực được, nhưng nhìn qua kính thấy dây; nhiều nhà xưởng tránh đặt cửa sổ ở bay có giằng, hoặc dời giằng sang bay khác.
+- **Nếu muốn cửa sổ cũng chặn giằng:** đổi luật trong `bracingPlan.ts`. Luật này dùng chung cho **3D và BOM**, nên số cuộn giằng/giá có thể đổi — cần anh duyệt riêng (BOM đang khoá).
+
+| Chế độ Frame | Có tôn |
+|---|---|
+| ![](img/guest-3d-cad/hoi-dap/giang-cua-so-khung.png) | ![](img/guest-3d-cad/hoi-dap/giang-cua-so-ton.png) |
+
+**End wall có phải chỉ 1 ô có giằng?** (hỏi 17/12) Đúng, mỗi end wall đúng **1 ô**: ô trái trước, có cửa thì ô phải, rồi ô bất kỳ không có cửa (`bracingPlan.ts` `bracedEndCell`). Nhà không có cột giữa end wall thì chia đôi tại đỉnh → 2 ô, chọn 1. Garage 2 bay mặc định (cửa cuốn ở ô trái mặt trước): mặt trước giằng ô 3000–6000, mặt sau ô 0–3000. Ở chế độ Frame nhìn thẳng, X đậm là end wall gần, X mảnh phía sau là end wall **đối diện** nhìn xuyên khung — nên trông như cả 2 ô đều có giằng. Còn **tường bên** nhà 2 bay thì cả 2 bay đều có giằng, vì luật tường bên là bay đầu + bay cuối.
+
+| Nhìn mặt trước (Frame) | Nhìn mặt sau (Frame) |
+|---|---|
+| ![](img/window-bracing/endwall-2bay-front.png) | ![](img/window-bracing/endwall-2bay-back.png) |

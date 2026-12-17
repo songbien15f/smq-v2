@@ -37,6 +37,7 @@ import { COLORBOND } from './defaults';
 import { wallLength } from './placement';
 import { infillOverrideRefusal, placeOpening } from './placementRules';
 import { endWallColumnPositions } from './structure3d';
+import { bracedBays, openingPlanSpan } from './bracingPlan';
 import { presetById, type PresetId } from './presets';
 import { withDimensions, type DimensionedShed, type Opening, type ShedConfig, type StateCode, type StructureType, type WallSide } from './types';
 import type { GuestWindRegion } from './windRegion';
@@ -981,6 +982,58 @@ function guestEndColumns(shed: DimensionedShed): number[] {
 const GUEST_NO_GAP_REASON = (wall: WallSide): string =>
   `The ${wall} wall has posts every 4 m or so, and this door is wider than the gap between them. Choose a narrower door or put it on a side wall.`;
 
+/** Why a window fits nowhere on a wall: every free stretch of it carries wind bracing. */
+const GUEST_ALL_BRACED_REASON = (wall: WallSide): string =>
+  `Every bay on the ${wall} wall that could take this window has wind bracing, and a window can't go in a braced bay. Try another wall.`;
+
+/**
+ * Does window `opening` sit across a wind-braced bay (side wall) or braced cell (gable end)? (17/12)
+ *
+ * The client confirmed on 17/12 that a braced bay takes **no window**: the X stays, the window goes
+ * elsewhere. The braces are chosen by `bracedBays` exactly as the 3D draws and the bill prices them
+ * (doors move them, windows do not), so this only refuses spots — it never moves a brace or changes
+ * the bill. A door is never refused here: doors already move the bracing out of their bay.
+ */
+export function guestWindowOnBracing(shed: DimensionedShed, opening: Opening): boolean {
+  if (opening.type !== 'window') return false;
+  const plan = bracedBays(shed, guestEndColumns(shed));
+  const span = openingPlanSpan(shed, opening);
+  const crosses = (from: number, to: number) => span.from < to && span.to > from;
+  switch (opening.wall) {
+    case 'left':
+    case 'right':
+      return plan.sides[opening.wall].some((bay) => crosses(bay.fromMm, bay.toMm));
+    case 'front':
+    case 'back': {
+      const cell = plan.ends[opening.wall];
+      return cell !== null && crosses(cell.fromMm, cell.toMm);
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * Where the wind bracing is, in words the Guest assistant can repeat: the braced bays of each side
+ * wall (index from the front) and the braced part of each end wall (mm from that wall's left corner,
+ * seen from outside). Same plan the 3D draws and `guestWindowOnBracing` checks.
+ */
+export function guestBracingSummary(shed: DimensionedShed): {
+  sides: Record<'left' | 'right', number[]>;
+  ends: Record<'front' | 'back', { fromMm: number; toMm: number } | null>;
+} {
+  const plan = bracedBays(shed, guestEndColumns(shed));
+  return {
+    sides: { left: plan.sides.left.map((b) => b.index), right: plan.sides.right.map((b) => b.index) },
+    // The plan measures the back wall from the building's left; an opening's offset runs from the
+    // back wall's own left corner seen from outside, which is the other end.
+    ends: {
+      front: plan.ends.front,
+      back: plan.ends.back === null ? null : { fromMm: shed.span - plan.ends.back.toMm, toMm: shed.span - plan.ends.back.fromMm },
+    },
+  };
+}
+
 /** The step the nearest-legal-spot search moves in, mm — the plan's snap grid. */
 export const GUEST_SNAP_MM = 50;
 
@@ -1009,16 +1062,29 @@ export function nearestLegalGuestOffset(
   const run = wallLength(shed, spec.wall);
   const max = run - spec.size.width;
   const columns = guestEndColumns(shed);
-  const at = (offset: number) =>
-    placeOpening(toOpening({ ...spec, offset: Math.round(offset) }, index), shed, { infillPositionsMm: columns });
+  /*
+   * A window may not sit on wind bracing (17/12). The braces depend on the doors only, so they are
+   * the same for every spot tried here; a spot that places but crosses a brace is skipped like one
+   * on a post, and the search keeps looking.
+   */
+  let braced = false;
+  const at = (offset: number): ReturnType<typeof placeOpening> => {
+    const result = placeOpening(toOpening({ ...spec, offset: Math.round(offset) }, index), shed, { infillPositionsMm: columns });
+    if (result.ok && guestWindowOnBracing(shed, result.opening)) {
+      braced = true;
+      return { ok: false, reason: GUEST_ALL_BRACED_REASON(spec.wall) };
+    }
+    return result;
+  };
 
   const start = Math.min(Math.max(wanted, 0), Math.max(max, 0));
   const first = at(start);
   if (first.ok) return { ok: true, offset: first.opening.offset ?? 0 };
+  const firstBraced = braced;
   // R3 refuses this spot only: a spot between two columns may still be legal, so keep looking.
   const onColumn =
     'reason' in first && infillOverrideRefusal(shed, spec.wall, columns, start, spec.size.width) !== null;
-  if ('reason' in first && !onColumn) return { ok: false, reason: first.reason };
+  if ('reason' in first && !onColumn && !firstBraced) return { ok: false, reason: first.reason };
   if (max < 0) return { ok: false, reason: 'It is wider than this wall.' };
   // A side-wall bay can leave room for exactly one start, off the 50 mm grid: try what the rule proposes.
   if ('proposals' in first) {
@@ -1035,6 +1101,7 @@ export function nearestLegalGuestOffset(
       if (tried.ok) return { ok: true, offset: tried.opening.offset ?? 0 };
     }
   }
+  if (braced) return { ok: false, reason: GUEST_ALL_BRACED_REASON(spec.wall) };
   if (onColumn && 'reason' in first) return { ok: false, reason: GUEST_NO_GAP_REASON(spec.wall) };
   return { ok: false, reason: `There is no room for it on the ${spec.wall} wall.` };
 }
@@ -1188,7 +1255,16 @@ export function validateGuestDesign(design: GuestDesignInput, type: GuestBuildin
     if (shed !== null) {
       shed.openings.forEach((opening, i) => {
         const result = placeOpening(opening, shed, { infillPositionsMm: guestEndColumns(shed) });
-        if (result.ok) return;
+        if (result.ok) {
+          if (guestWindowOnBracing(shed, result.opening)) {
+            const side = opening.wall === 'left' || opening.wall === 'right' ? 'bay' : 'part of the wall';
+            push(
+              `openings.${i}.offset`,
+              `The window is in a ${side} with wind bracing on the ${opening.wall} wall. Move it to a ${side} without bracing.`,
+            );
+          }
+          return;
+        }
         const g = design.openings[i]!;
         const onColumn =
           'reason' in result &&

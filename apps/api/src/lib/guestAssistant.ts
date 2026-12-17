@@ -30,6 +30,7 @@ import {
   assessGuestDesign,
   bayOfSideOpening,
   configFromGuestDesign,
+  guestBracingSummary,
   guestSiteEstimate,
   sideWallBayNeededMm,
   wallLength,
@@ -279,6 +280,16 @@ context names the bay each one sits in and the bay width a size needs. To fit a 
 IT SITS IN to at least the width needed (never narrower than it is now), within the bay limit, with a
 setBayWidth before the resizeOpening. If even the bay limit is not enough, say so and suggest a narrower
 size or an end wall.
+WIND BRACING (the X-shaped bracing the page shows in the frame view; the design context lists where
+it is): a WINDOW can never go in a bay or part of an end wall that has wind bracing — the client's rule.
+Each side wall has bracing in its first and last bay (on a 2-bay building that is both bays, so a
+window cannot go on that side wall); each end wall has bracing in ONE part only, left part first,
+the right part when a door is in the left part. Doors are different: a door may go in a braced bay
+and the bracing moves to another bay by itself. So put a window only where the design context shows
+no bracing; when the visitor asks for a window in a braced bay, say it cannot go there because that
+bay has wind bracing and offer the nearest bay or end-wall part without bracing (or another wall).
+Never move or remove the bracing — the visitor cannot change it. You may name the bracing and where
+it is; that is not describing how the building is made.
 When the visitor clearly asks to add, remove, resize or move a door or window, do it now in "ops" —
 do not ask "shall I?". The page has an Undo button. Ask a question only when you cannot tell which
 opening they mean (two of the same kind and no wall or number given), and then change nothing.
@@ -313,6 +324,9 @@ export function designContext(design: GuestDesignInput, type: GuestBuildingTypeS
     .map((o, i) => `${i}: ${o.type} on ${o.wall} wall, ${o.size.width}×${o.size.height} mm${openingPosition(o, shed === null ? null : wallLength(shed, o.wall))}`)
     .join('; ');
   const bayLines = sideWallBayLines(design, type);
+  const bracing = shed === null ? null : guestBracingSummary(shed);
+  const endPart = (cell: { fromMm: number; toMm: number } | null) =>
+    cell === null ? 'none' : `${cell.fromMm}–${cell.toMm} mm from the left corner seen from outside`;
   return [
     `Building type: ${type.name} (${type.id})`,
     `Allowed: width ${type.config.limits.span.min}–${type.config.limits.span.max} mm,`,
@@ -327,6 +341,11 @@ export function designContext(design: GuestDesignInput, type: GuestBuildingTypeS
     `  bays ${b.bayWidths.map((w) => `${w}`).join('/')} mm, slab ${b.slab}, knee brace ${b.kneeBrace},`,
     `  cladding ${b.cladding}, walls ${design.colours.walls}, roof ${design.colours.roof}.`,
     `Openings: ${openings === '' ? 'none' : openings}.`,
+    bracing === null
+      ? ''
+      : `Wind bracing (no window may sit here): left wall bay index ${bracing.sides.left.join(', ') || 'none'}; ` +
+        `right wall bay index ${bracing.sides.right.join(', ') || 'none'}; ` +
+        `front wall ${endPart(bracing.ends.front)}; back wall ${endPart(bracing.ends.back)}.`,
     bayLines.length === 0 ? '' : 'Side-wall openings and their bays (bay widths needed are mm):\n' + bayLines.join('\n'),
     findings.length === 0
       ? ''
