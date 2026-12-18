@@ -832,6 +832,29 @@ Không có lỗi trang. Mỗi nấc cuộn vẫn tiến khoảng 5% khoảng cá
 
 ![Cuộn chuột vào góc nhà — trước/sau](img/guest-mobile-app/zoom-limit.png)
 
+## Bổ sung 18/12 — Điện thoại xoay ngang: vào bước 2 Build là bảng phải tự ẩn
+
+**Yêu cầu:** ở màn hình điện thoại nằm ngang, mỗi khi vào bước 2 thì bảng bên phải tự ẩn, để mô hình chiếm cả màn hình.
+
+**Trước:** chỉ ẩn khi mở thẳng link `/quote?step=design`. Bấm Continue từ bước 1 sang thì bảng vẫn mở.
+
+**Sửa** (`apps/site/src/app/quote/components/GuestQuote.tsx`):
+- Mỗi lần chuyển sang bước 2 (mở link, Continue, bấm tab bước) thì ẩn bảng.
+- Đang ở bước 2 thì giữ nguyên lựa chọn của khách. Nút bảng (góc phải) vẫn mở lại được.
+- Màn hình dọc và máy tính không đổi, vì chỉ bố cục điện thoại nằm ngang dùng cờ này.
+
+**Kiểm tra** (`qa/guest-mobile-app/firstload.mjs`, 852×393):
+
+| Cách vào bước 2 | Trước | Sau |
+|---|---|---|
+| Bấm Continue | bảng mở | **ẩn** |
+| Mở thẳng link | ẩn | ẩn |
+| Bấm nút bảng | — | bảng mở lại |
+
+Không có lỗi trang; typecheck site qua.
+
+![Vào Build trên điện thoại nằm ngang — trước/sau](img/guest-mobile-app/step2-sheet-hidden.png)
+
 ## Hỏi đáp
 
 **Ô "Roof sheeting" nằm ở đâu?** Bảng thiết kế bên trái trang Guest, ngay dưới "Wall sheeting"; mặc định Corrugated. Design summary có dòng "Roof sheeting: …".

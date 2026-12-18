@@ -74,12 +74,6 @@ export function GuestQuote() {
     setTypes(next);
     // The saved design and the address are read once the types are known, so `?type=` can be applied.
     hydrate(next.status === 'ready' ? next.types : null);
-    /*
-     * Opened straight on ② Build (`/quote?step=design` — a reload, a shared link): the sideways sheet
-     * starts put away so the first thing on screen is the model (client, 18/12). `hydrate` has already
-     * rewritten the address to the step it allowed. Only the phone-sideways layout draws the flag.
-     */
-    if (new URL(window.location.href).searchParams.get('step') === 'design') setSheetHidden(true);
     // "Open" / "Continue" on the profile page (account.ts).
     applyQueuedOpen(next.status === 'ready' ? next.types : null);
   }, []);
@@ -97,6 +91,13 @@ export function GuestQuote() {
    */
   useEffect(() => {
     if (!ready) return;
+    /*
+     * Arriving on ② Build — opened straight on `/quote?step=design`, or through Continue / the step
+     * tabs — the sideways sheet starts put away so the model is the first thing on screen (client,
+     * 18/12). Its button brings it back; staying on ② leaves the guest's choice alone. Only the
+     * phone-sideways layout draws the flag.
+     */
+    if (step === 'design' && shownStep.current !== 'design') setSheetHidden(true);
     if (shownStep.current !== null && shownStep.current !== step) {
       // An "Edit" link asked for one field; otherwise the new panel's heading.
       if (!focusSelector(takePendingFocus())) headingRef.current?.focus({ preventScroll: true });
