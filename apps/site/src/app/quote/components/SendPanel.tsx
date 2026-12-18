@@ -41,7 +41,7 @@ function fieldError(field: Field, c: ContactDraft): string | null {
         ? null
         : 'Enter an email address like name@example.com';
     case 'consent':
-      return c.consent ? null : 'Tick the box so we can contact you about this quote';
+      return c.consent ? null : 'Tick this box first — we can only send you a quote if you agree to be contacted';
   }
 }
 
@@ -89,6 +89,22 @@ function SendForm({ design, type }: { design: GuestDesignInput; type: GuestBuild
   const errors = allErrors(contact);
   const shown = (f: Field): string | undefined => server[f] ?? (submitted ? errors[f] : undefined);
 
+  /** Scroll to the consent box, focus it and shake it once, as ① does for a missing field (18/12). */
+  function focusConsent() {
+    const input = document.getElementById(FIELD_ID.consent);
+    const box = input?.closest<HTMLElement>('.g-field') ?? input;
+    if (box === null || box === undefined) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    input?.focus({ preventScroll: true });
+    window.setTimeout(() => {
+      box.classList.remove('g-attention');
+      void box.offsetWidth;
+      box.classList.add('g-attention');
+      window.setTimeout(() => box.classList.remove('g-attention'), 1000);
+    }, reduce ? 0 : 350);
+  }
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (send.status === 'sending') return;
@@ -101,7 +117,9 @@ function SendForm({ design, type }: { design: GuestDesignInput; type: GuestBuild
     setServer({});
     if (Object.keys(errors).length > 0) {
       setSend({ status: 'idle' });
-      setTimeout(() => errorRef.current?.focus(), 0);
+      // Only the box left (the usual case, 18/12): go to the box itself, not to a summary above the form.
+      if (Object.keys(errors).length === 1 && errors.consent !== undefined) setTimeout(focusConsent, 0);
+      else setTimeout(() => errorRef.current?.focus(), 0);
       return;
     }
     const mobile = mobileE164(contact.mobile);
@@ -150,7 +168,12 @@ function SendForm({ design, type }: { design: GuestDesignInput; type: GuestBuild
   const sending = send.status === 'sending';
   /** Consent is the one thing the visitor can fix right here; a missing earlier step is a link away. */
   const notReady = !contact.consent || missing.length > 0;
-  const summaryErrors = submitted ? FIELDS.filter((f) => shown(f) !== undefined) : [];
+  /*
+   * The box alone is said under the box, where the guest is looking; the summary at the top of the form is
+   * for problems with the details from ① (18/12: "There is 1 problem — Tick the box" read as a riddle).
+   */
+  const listed = submitted ? FIELDS.filter((f) => shown(f) !== undefined) : [];
+  const summaryErrors = listed.length === 1 && listed[0] === 'consent' ? [] : listed;
 
   return (
     <div className="g-send">
@@ -219,7 +242,8 @@ function SendForm({ design, type }: { design: GuestDesignInput; type: GuestBuild
                   <button
                     type="button"
                     className="g-link-btn"
-                    onClick={() => editAt('start', `#${FIELD_ID[f]}`, type)}
+                    // The box is on this page; the other fields are on ① (the box used to send the guest to ①).
+                    onClick={() => (f === 'consent' ? focusConsent() : editAt('start', `#${FIELD_ID[f]}`, type))}
                   >
                     {shown(f)}
                   </button>

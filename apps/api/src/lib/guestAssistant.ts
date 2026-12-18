@@ -40,6 +40,7 @@ import {
   type GuestOp,
   type GuestOpResult,
   type GuestWindRegion,
+  GUEST_ROLLER_CUSTOM,
 } from '@sq/core/domain';
 export { bayOfSideOpening } from '@sq/core/domain';
 import { guestOpSchema, type GuestAssistantTurnRequest, type GuestOpWire } from '@sq/contracts';
@@ -347,7 +348,7 @@ export function designContext(design: GuestDesignInput, type: GuestBuildingTypeS
     `  bay ${type.config.limits.bayWidth.min}–${type.config.limits.bayWidth.max} mm,`,
     `  bays ${type.config.limits.bays.min}–${type.config.limits.bays.max},`,
     `  roofs ${type.config.roofs.join('/')}, pitches ${JSON.stringify(type.config.limits.pitchesByRoof)}.`,
-    `Openings allowed: ${type.config.openings.rules.map((r) => `${r.type} up to ${r.max} of ${r.sizes.map((s) => `${s.width}×${s.height}`).join('/')}`).join(', ') || 'none'}.`,
+    `Openings allowed: ${type.config.openings.rules.map((r) => `${r.type} up to ${r.max} of ${r.sizes.map((s) => `${s.width}×${s.height}`).join('/')}${r.type === 'roller_door' ? ` or any custom size ${GUEST_ROLLER_CUSTOM.minWidth}–${GUEST_ROLLER_CUSTOM.maxWidth} wide × ${GUEST_ROLLER_CUSTOM.minHeight}–${GUEST_ROLLER_CUSTOM.maxHeight} high in 10 mm steps` : ''}`).join(', ') || 'none'}.`,
     `Colours available: ${type.config.colours.allowed.join(', ')}.`,
     '',
     `Current design: width ${b.span} mm, height ${b.height} mm, roof ${b.roof} ${b.pitchDeg}°,`,

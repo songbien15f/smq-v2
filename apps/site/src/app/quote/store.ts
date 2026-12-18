@@ -20,10 +20,11 @@
  * ## What is saved, and what is not
  *
  * The **design**, the step, the campaign source and `revisionOf` go to `localStorage` — the spec's
- * "saved on this device". The **contact details do not**: a name, mobile and email left in a shared
- * browser's storage is a leak, and the customer's own answer was that they are asked at ① and stay on
- * the page (Q2). A reload therefore loses the contact fields and keeps everything else; the form says
- * so under itself.
+ * "saved on this device". The **name, mobile and email** are remembered too, in a key of their own
+ * (`sq.guest.contact`, 90 days), so a reload or a second design does not make the guest type them again
+ * (asked 18/12, reversing the earlier "page only" answer to Q2). The free-text request, the consent box
+ * and the honeypot are not. **Start over** and **Sign out** delete the key — the way to leave a shared
+ * browser clean, and the form says so under itself.
  *
  * The **wind region** is remembered too, in a key of its own (`sq.guest.siteGeo`, `siteGeo.ts`): the
  * letter, the address it belongs to, and — for a Places pick — the coordinates Google returned. It is
@@ -170,6 +171,52 @@ export function contactValid(contact: ContactDraft): boolean {
 }
 
 const STORAGE_KEY = 'sq.guest.v1';
+/** Name, mobile and email, remembered apart from the design (which travels to the server at Send). */
+const CONTACT_KEY = 'sq.guest.contact';
+const CONTACT_DAYS = 90;
+const REMEMBERED_FIELDS = ['firstName', 'lastName', 'mobile', 'email'] as const;
+
+/** The remembered fields over an empty form; an old, broken or missing record gives the empty form. */
+function rememberedContact(): ContactDraft {
+  try {
+    const raw = window.localStorage.getItem(CONTACT_KEY);
+    if (raw === null) return EMPTY_CONTACT;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const savedAt = typeof parsed.savedAt === 'number' ? parsed.savedAt : 0;
+    if (Date.now() - savedAt > CONTACT_DAYS * 86_400_000) {
+      window.localStorage.removeItem(CONTACT_KEY);
+      return EMPTY_CONTACT;
+    }
+    const contact = { ...EMPTY_CONTACT };
+    for (const field of REMEMBERED_FIELDS) {
+      const value = parsed[field];
+      if (typeof value === 'string') contact[field] = value.slice(0, 200);
+    }
+    return contact;
+  } catch {
+    return EMPTY_CONTACT;
+  }
+}
+
+function rememberContact(contact: ContactDraft): void {
+  try {
+    const record: Record<string, unknown> = { savedAt: Date.now() };
+    for (const field of REMEMBERED_FIELDS) record[field] = contact[field];
+    if (REMEMBERED_FIELDS.every((field) => contact[field].trim() === '')) window.localStorage.removeItem(CONTACT_KEY);
+    else window.localStorage.setItem(CONTACT_KEY, JSON.stringify(record));
+  } catch {
+    // Storage blocked: the fields still work for this visit.
+  }
+}
+
+function forgetContact(): void {
+  try {
+    window.localStorage.removeItem(CONTACT_KEY);
+  } catch {
+    // Nothing to remove.
+  }
+}
+
 /** The saved blob's own version, distinct from the design's `v`. */
 const STORAGE_VERSION = 2;
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const;
@@ -441,7 +488,8 @@ export function hydrate(types: readonly GuestBuildingTypeSpec[] | null): void {
   // A design saved before openings were re-placed on every change can hold one at an illegal spot
   // (the assistant once wrote offset 0). Put it right on load; nothing is judged until the types are known.
   if (design !== null && type !== undefined) design = refitGuestOpenings(design, type).design;
-  step = allowedStep(step, design, type, state.contact);
+  const contact = rememberedContact();
+  step = allowedStep(step, design, type, contact);
   window.history.replaceState({ step }, '', urlWithStep(step));
   /*
    * The wind region the page was showing before the reload.
@@ -456,6 +504,7 @@ export function hydrate(types: readonly GuestBuildingTypeSpec[] | null): void {
     design,
     step,
     source,
+    contact,
     estimate: remembered?.region ?? null,
     ready: true,
     assistantOffered,
@@ -500,7 +549,7 @@ export function chooseType(type: GuestBuildingTypeSpec): void {
   // Picking a type is the answer to "your type is gone"; the notice has done its job.
   if (state.droppedType !== null) set({ droppedType: null });
   if (state.sent !== null) {
-    set({ design, sent: null, contact: EMPTY_CONTACT, revisionOf: state.sent.number, designSeen: false });
+    set({ design, sent: null, contact: rememberedContact(), revisionOf: state.sent.number, designSeen: false });
     return;
   }
   set({ design, designSeen: false });
@@ -550,7 +599,7 @@ export function updateDesign(update: (design: GuestDesignInput) => GuestDesignIn
   }
   // Changing a design already sent is the same as "Keep designing": the next send is a revision.
   if (state.sent !== null && designKey(design) !== state.sent.designKey) {
-    set({ design, sent: null, contact: EMPTY_CONTACT, revisionOf: state.sent.number });
+    set({ design, sent: null, contact: rememberedContact(), revisionOf: state.sent.number });
     return;
   }
   set({ design });
@@ -598,6 +647,7 @@ export function designKey(design: GuestDesignInput | null): string {
  */
 export function updateContact(patch: Partial<ContactDraft>, type?: GuestBuildingTypeSpec): void {
   const contact = { ...state.contact, ...patch };
+  if (REMEMBERED_FIELDS.some((field) => field in patch)) rememberContact(contact);
   const step = stepLocked(state.step, state.design, type, contact) ? 'start' : state.step;
   if (step !== state.step) window.history.replaceState({ step }, '', urlWithStep(step));
   set({ contact, step, startProblem: null });
@@ -692,6 +742,14 @@ export function focusSelector(selector: string | null): boolean {
     if (el === null) return false;
     el.focus({ preventScroll: true });
     el.scrollIntoView({ block: 'center' });
+    // The same shake ① gives a missing field, so a jump back to it reads as "this one" (18/12).
+    const box = el.closest<HTMLElement>('.g-field');
+    if (box !== null) {
+      box.classList.remove('g-attention');
+      void box.offsetWidth;
+      box.classList.add('g-attention');
+      window.setTimeout(() => box.classList.remove('g-attention'), 1000);
+    }
     return true;
   };
   setTimeout(() => {
@@ -707,15 +765,27 @@ export function focusSelector(selector: string | null): boolean {
   return true;
 }
 
-/** Start over: forget the design and go back to ①. The campaign source is kept — it is not theirs to lose. */
+/**
+ * Start over / Start a new design: forget the design and go back to ①. The **name, mobile and email are
+ * kept** (18/12, client: the next request should not ask for them again); the consent box and the free
+ * text start empty. "Clear my details" on ① (`forgetMyDetails`) is the way to forget them. The campaign
+ * source is kept — it is not theirs to lose.
+ */
 export function startOver(): void {
+  const kept = rememberedContact();
   try {
     window.localStorage.removeItem(STORAGE_KEY);
   } catch {
     // Nothing saved, or storage blocked; either way there is nothing left to remove.
   }
   if (state.step !== 'start') window.history.pushState({ step: 'start' }, '', urlWithStep('start'));
-  set({ design: null, step: 'start', revisionOf: null, sent: null, contact: EMPTY_CONTACT, designSeen: false, draftId: null });
+  set({ design: null, step: 'start', revisionOf: null, sent: null, contact: kept, designSeen: false, draftId: null });
+}
+
+/** "Clear my details" on ①: the remembered name, mobile and email go, from the form and the device. */
+export function forgetMyDetails(): void {
+  forgetContact();
+  set({ contact: { ...EMPTY_CONTACT, consent: state.contact.consent, additionalRequest: state.contact.additionalRequest } });
 }
 
 // ---------------------------------------------------------------- guest accounts (account.ts)
@@ -731,7 +801,11 @@ export function prefillContact(profile: { firstName: string; lastName: string; e
   if (c.lastName.trim() === '') patch.lastName = profile.lastName;
   if (c.email.trim() === '') patch.email = profile.email;
   if (c.mobile.trim() === '') patch.mobile = nationalMobile(profile.mobile);
-  if (Object.keys(patch).length > 0) set({ contact: { ...c, ...patch } });
+  if (Object.keys(patch).length > 0) {
+    const contact = { ...c, ...patch };
+    rememberContact(contact);
+    set({ contact });
+  }
 }
 
 /** `+61412345678` → `0412 345 678`, the way the field asks for it. */
@@ -742,6 +816,7 @@ export function nationalMobile(e164: string): string {
 
 /** Signed out: the contact fields go, and the design stops being the account's draft. */
 export function forgetAccountState(): void {
+  forgetContact();
   set({ contact: EMPTY_CONTACT, draftId: null });
 }
 

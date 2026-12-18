@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, type RefObject } from 'react';
 import { STEPS, type GuestStep } from '../store';
 import { STEP_LABELS } from './StepTabs';
 import { IconChevronLeft, IconChevronRight, IconDevice, IconRestart } from './icons';
@@ -71,24 +71,36 @@ export function StepFooter({
         )}
       </div>
 
-      <dialog ref={dialog} className="g-dialog" aria-labelledby="g-startover-title">
-        <h2 id="g-startover-title">Start over?</h2>
-        <p>This clears your building, address and design from this device. It cannot be undone.</p>
-        <form method="dialog" className="g-dialog-actions">
-          <button type="submit" className="g-btn g-btn-outline" autoFocus>
-            Keep my design
-          </button>
-          <button
-            type="submit"
-            className="g-btn g-btn-danger"
-            onClick={() => {
-              onStartOver();
-            }}
-          >
-            Start over
-          </button>
-        </form>
-      </dialog>
+      <StartOverDialog dialogRef={dialog} onStartOver={onStartOver} />
     </footer>
+  );
+}
+
+/**
+ * "Start over?" — shared by the footer and the phone app bar's menu (17/12). Each owner renders its
+ * own, because a `<dialog>` inside a `display: none` parent is never drawn.
+ */
+export function StartOverDialog({
+  dialogRef,
+  onStartOver,
+  idPrefix = 'g-startover',
+}: {
+  dialogRef: RefObject<HTMLDialogElement | null>;
+  onStartOver: () => void;
+  idPrefix?: string;
+}) {
+  return (
+    <dialog ref={dialogRef} className="g-dialog" aria-labelledby={`${idPrefix}-title`}>
+      <h2 id={`${idPrefix}-title`}>Start over?</h2>
+      <p>This clears your building, address and design from this device. Your name, mobile and email stay for the next quote. It cannot be undone.</p>
+      <form method="dialog" className="g-dialog-actions">
+        <button type="submit" className="g-btn g-btn-outline" autoFocus>
+          Keep my design
+        </button>
+        <button type="submit" className="g-btn g-btn-danger" onClick={() => onStartOver()}>
+          Start over
+        </button>
+      </form>
+    </dialog>
   );
 }

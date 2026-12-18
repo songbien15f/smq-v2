@@ -1034,6 +1034,33 @@ export function guestBracingSummary(shed: DimensionedShed): {
   };
 }
 
+/**
+ * A roller door may be any size inside the catalogue's range, not only a chip (asked 18/12). The
+ * engine prices a made-to-measure door as the smallest book door at least that big
+ * (`lib/bom/openings.ts`), so the range is the book's own: `roller_door` (active rows) runs
+ * 1850–5600 mm wide and 2100–5000 mm high. Sizes are whole 10 mm. The wall-height check still applies.
+ */
+export const GUEST_ROLLER_CUSTOM = { minWidth: 1850, maxWidth: 5600, minHeight: 2100, maxHeight: 5000, step: 10 } as const;
+
+/** Whether `size` is allowed for an opening of `kind`: one of the chips, or (roller door) inside the custom range. */
+export function guestOpeningSizeAllowed(
+  kind: GuestOpeningKind,
+  chips: readonly { width: number; height: number }[],
+  size: { width: number; height: number },
+): boolean {
+  if (chips.some((s) => s.width === size.width && s.height === size.height)) return true;
+  if (kind !== 'roller_door') return false;
+  const c = GUEST_ROLLER_CUSTOM;
+  return (
+    Number.isInteger(size.width / c.step) &&
+    Number.isInteger(size.height / c.step) &&
+    size.width >= c.minWidth &&
+    size.width <= c.maxWidth &&
+    size.height >= c.minHeight &&
+    size.height <= c.maxHeight
+  );
+}
+
 /** The step the nearest-legal-spot search moves in, mm — the plan's snap grid. */
 export const GUEST_SNAP_MM = 50;
 
@@ -1238,8 +1265,13 @@ export function validateGuestDesign(design: GuestDesignInput, type: GuestBuildin
     const n = (counts.get(o.type) ?? 0) + 1;
     counts.set(o.type, n);
     if (n === rule.max + 1) push(`openings.${i}.type`, `At most ${rule.max} × ${LABEL[o.type]}.`);
-    if (!rule.sizes.some((s) => s.width === o.size.width && s.height === o.size.height)) {
-      push(`openings.${i}.size`, `That ${LABEL[o.type]} size is not one of the offered sizes.`);
+    if (!guestOpeningSizeAllowed(o.type, rule.sizes, o.size)) {
+      push(
+        `openings.${i}.size`,
+        o.type === 'roller_door'
+          ? `A roller door must be ${GUEST_ROLLER_CUSTOM.minWidth}–${GUEST_ROLLER_CUSTOM.maxWidth} mm wide and ${GUEST_ROLLER_CUSTOM.minHeight}–${GUEST_ROLLER_CUSTOM.maxHeight} mm high.`
+          : `That ${LABEL[o.type]} size is not one of the offered sizes.`,
+      );
     }
     const top = (o.type === 'window' ? GUEST_WINDOW_SILL : 0) + o.size.height;
     if (top > building.height) {

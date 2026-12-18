@@ -7,6 +7,7 @@ import {
   closeAssistant,
   closeTools,
   handleEscape,
+  openAssistant,
   openTools,
   selectToolsGroup,
   usePanels,
@@ -18,7 +19,7 @@ import { AssistantFab } from './AssistantFab';
 import { AssistantPanel, useAssistantOffered } from './AssistantPanel';
 import { Stage } from './Stage';
 import { ToolsRail, problemCounts } from './ToolsRail';
-import { IconChevronLeft } from './icons';
+import { IconChevronLeft, IconSparkle } from './icons';
 
 /**
  * Tab ③: the design workspace — the 2D/3D stage fills it, "Your design" on the left, the assistant on
@@ -105,7 +106,7 @@ export function DesignPanel({ type, loading }: { type: GuestBuildingTypeSpec | u
         <button type="button" className="g-scrim" aria-label="Close the assistant" onClick={() => closeAssistant()} />
       ) : null}
       {toolsOffCanvas && leftOpen ? (
-        <button type="button" className="g-scrim" aria-label="Close the tools" onClick={() => closeTools()} />
+        <button type="button" className="g-scrim g-scrim-tools" aria-label="Close the tools" onClick={() => closeTools()} />
       ) : null}
 
       {/* Always visible from 1024 up (the CSS hides it on a phone, where the tools are a drawer). */}
@@ -136,6 +137,22 @@ export function DesignPanel({ type, loading }: { type: GuestBuildingTypeSpec | u
             <IconChevronLeft />
           </button>
         </div>
+        {/*
+          The phone's bottom sheet (plan guest-mobile-app, 17/12): a grip that raises and lowers it, then
+          the group tabs, then — where the assistant is offered — "AI", which opens the assistant's own
+          sheet instead of a floating button over the model. Both are drawn only in the app frame.
+        */}
+        <button
+          type="button"
+          className="g-sheet-grip"
+          aria-label={leftOpen ? 'Lower the design panel' : 'Raise the design panel'}
+          aria-expanded={leftOpen}
+          aria-controls="g-tools"
+          onClick={() => (leftOpen ? closeTools() : openTools())}
+        >
+          <span aria-hidden="true" />
+        </button>
+        <div className="g-sheet-tabs">
         <div className="g-grouptabs" role="tablist" aria-label="Your design groups">
           {GROUP_TABS.map((tab, index) => (
             <button
@@ -165,6 +182,14 @@ export function DesignPanel({ type, loading }: { type: GuestBuildingTypeSpec | u
               {problems[tab.id] === 0 ? null : <span className="g-grouptab-dot" aria-hidden="true" />}
             </button>
           ))}
+        </div>
+        {showAssistant ? (
+          <button type="button" className="g-grouptab g-sheet-ai" onClick={() => openAssistant()}>
+            <IconSparkle />
+            AI
+            {unread > 0 ? <span className="g-grouptab-dot" aria-hidden="true" /> : null}
+          </button>
+        ) : null}
         </div>
         <div className="g-controls-body">
           <ControlAccordion design={design} type={type} group={group} />

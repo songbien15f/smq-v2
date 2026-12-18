@@ -42,12 +42,22 @@ export interface PanelsState {
   rightOpen: boolean;
   /** The expanded "Your design" group, or null when every group is collapsed. */
   group: ToolsGroupId | null;
+  /**
+   * Phone held sideways, ② Build: the right-hand sheet put away so the model has the whole screen
+   * (18/12). Only that layout draws it; every other one ignores the flag.
+   */
+  sheetHidden: boolean;
 }
 
 /** What each breakpoint starts with: the card closed, the assistant closed, Size selected. */
-export function defaultsFor(bp: Bp): { leftOpen: boolean; rightOpen: boolean; group: ToolsGroupId | null } {
+export function defaultsFor(bp: Bp): {
+  leftOpen: boolean;
+  rightOpen: boolean;
+  group: ToolsGroupId | null;
+  sheetHidden: boolean;
+} {
   void bp;
-  return { leftOpen: false, rightOpen: false, group: 'g-group-size' };
+  return { leftOpen: false, rightOpen: false, group: 'g-group-size', sheetHidden: false };
 }
 
 function bpFor(width: number): Bp {
@@ -142,7 +152,8 @@ export function watchBreakpoint(): () => void {
  * phone drawer's tabs and the card cannot show different groups.
  */
 export function openTools(groupId?: ToolsGroupId): void {
-  set(groupId === undefined ? { leftOpen: true } : { leftOpen: true, group: groupId });
+  // The sideways sheet is where the tools are, so opening them brings it back.
+  set(groupId === undefined ? { leftOpen: true, sheetHidden: false } : { leftOpen: true, group: groupId, sheetHidden: false });
 }
 
 /** Select the group shown in the card. Used by both tab strips. */
@@ -166,6 +177,14 @@ export function toggleToolsGroup(groupId: ToolsGroupId): void {
 export function railIdFor(groupId: ToolsGroupId): string {
   return groupId.replace('g-group-', 'g-rail-');
 }
+
+/** Put the sideways sheet away (`true`) or bring it back (`false`). */
+export function setSheetHidden(hidden: boolean): void {
+  if (state.sheetHidden !== hidden) set({ sheetHidden: hidden });
+}
+
+/** A phone held sideways: the layout where the model and the sheet share the screen side by side. */
+export const LANDSCAPE_APP_QUERY = '(max-height: 499px) and (orientation: landscape) and (max-width: 1023px)';
 
 export function closeTools(): void {
   // A phone reopens the drawer from the toolbar's "Tools"; wider screens from the rail.

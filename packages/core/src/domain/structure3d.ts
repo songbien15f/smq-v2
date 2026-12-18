@@ -1314,7 +1314,7 @@ function kneeBraceHitsDoor(
   lengthMm: number,
 ): boolean {
   if (!hasEndWalls(shed)) return false;
-  const leg = Math.min(lengthMm / Math.SQRT2, shed.height / 2);
+  const leg = kneeBraceLeg(shed, innerX, lengthMm);
   const footY = shed.height - leg;
   const x0 = Math.min(innerX, innerX - side * leg);
   const x1 = Math.max(innerX, innerX - side * leg);
@@ -1348,6 +1348,35 @@ export const RAFTER_DEPTH = 250;
 export const DEFAULT_KNEE_BRACE_LENGTH = 2500;
 
 /**
+ * The lowest wall that the engineering table ever gives a knee brace, mm.
+ *
+ * Price book `view_system_lookup_data` (18/12): every row at height 2 500, 3 000 or 3 500 has
+ * `KB_type = 'NONE'`, and `SINGLE`/`DOUBLE` start at 3 600. A page with no engineering row to hand
+ * (the Guest page) draws no brace below this, so a 2.2 m garage is not shown with steel its bill
+ * leaves out (`lib/bom/groups/frame.ts`, a null `KB` prices none).
+ */
+export const KNEE_BRACE_MIN_HEIGHT = 3600;
+
+/** Whether a page that only has the visitor's wish should draw knee braces: the wish, and a wall tall enough. */
+export function previewKneeBrace(wish: boolean, heightMm: number): boolean {
+  return wish && heightMm >= KNEE_BRACE_MIN_HEIGHT;
+}
+
+/** Clear gap left between a knee brace's top and the ridge, mm. */
+const KNEE_BRACE_RIDGE_CLEAR = 100;
+
+/**
+ * A knee brace's leg as drawn, mm: `length / √2`, cut to half the column and to the room left before
+ * the ridge. On a narrow gable (1.8 m, 18/12) the full leg ran past the ridge and the two braces of a
+ * frame crossed each other. A skillion's two braces face each other too, so mid-span is the limit for
+ * both roofs. Drawing only: the bill cuts the strap at its own length.
+ */
+function kneeBraceLeg(shed: DimensionedShed, innerX: number, lengthMm: number): number {
+  const room = Math.abs(shed.span / 2 - innerX) - KNEE_BRACE_RIDGE_CLEAR;
+  return Math.max(0, Math.min(lengthMm / Math.SQRT2, shed.height / 2, room));
+}
+
+/**
  * One knee brace: a strap from a point on the column up to the rafter's underside.
  *
  * The strap is drawn at 45° to the horizontal, so its legs are `length / √2`. **Shortened when that
@@ -1363,7 +1392,8 @@ function kneeBraceParts(
   rafterUnderside: (x: number) => number,
   lengthMm: number,
 ): StructurePart[] {
-  const leg = Math.min(lengthMm / Math.SQRT2, shed.height / 2);
+  const leg = kneeBraceLeg(shed, innerX, lengthMm);
+  if (leg <= 0) return [];
   const start: [number, number, number] = [innerX, shed.height - leg, z];
   // Towards the ridge: `side` is -1 for the left column, so the step is `-side`.
   const endX = innerX - side * leg;
@@ -1580,6 +1610,7 @@ export function bracingParts(
   shed: DimensionedShed,
   roof: RoofGeometry,
   plan: BracingPlan,
+  mullions: readonly number[] = [],
 ): StructurePart[] {
   const parts: StructurePart[] = [];
   const rafter = rafterLines(shed, roof);
@@ -1631,8 +1662,41 @@ export function bracingParts(
      * rod (30 mm) clear of it and still inside the 150 mm column.
      */
     const z = wall === 'front' ? FRAME_Z_INSET + END_BRACE_OFFSET : shed.length - FRAME_Z_INSET - END_BRACE_OFFSET;
-    const left = cell.fromMm <= 0 ? FRAME_LINE + FRAME_SECTION : cell.fromMm + COLUMN_FLANGE / 2;
-    const right = cell.toMm >= shed.span ? shed.span - FRAME_LINE - FRAME_SECTION : cell.toMm - COLUMN_FLANGE / 2;
+    /*
+     * With no mullion the plan's cell is half the gable, cut at the ridge where no column stands — the
+     * bill's measure, not steel. Drawn as is, one end of the X hung in the air (18/12, the 1.8 m
+     * garage). So an edge with no column under it is carried on to the next thing the strap can land
+     * on: a mullion, a door's jamb (its frame column stands outside the door), or the corner column.
+     */
+    const doors = shed.openings
+      .filter((opening) => opening.wall === wall && isDoor(opening))
+      .map((opening) => openingPlanSpan(shed, opening));
+    const hasColumn = (x: number): boolean =>
+      x <= 0 || x >= shed.span || mullions.some((m) => Math.abs(m - x) < 1);
+    let fromMm = cell.fromMm;
+    let toMm = cell.toMm;
+    let fromJamb = false;
+    let toJamb = false;
+    if (!hasColumn(toMm)) {
+      const stops = [
+        ...mullions.filter((m) => m > toMm).map((m) => ({ x: m, jamb: false })),
+        ...doors.filter((d) => d.from >= toMm - 1).map((d) => ({ x: d.from - OPENING_SECTION, jamb: true })),
+      ].sort((a, b) => a.x - b.x);
+      const stop = stops[0];
+      toMm = stop?.x ?? shed.span;
+      toJamb = stop?.jamb ?? false;
+    }
+    if (!hasColumn(fromMm)) {
+      const stops = [
+        ...mullions.filter((m) => m < fromMm).map((m) => ({ x: m, jamb: false })),
+        ...doors.filter((d) => d.to <= fromMm + 1).map((d) => ({ x: d.to + OPENING_SECTION, jamb: true })),
+      ].sort((a, b) => b.x - a.x);
+      const stop = stops[0];
+      fromMm = stop?.x ?? 0;
+      fromJamb = stop?.jamb ?? false;
+    }
+    const left = fromMm <= 0 ? FRAME_LINE + FRAME_SECTION : fromJamb ? fromMm : fromMm + COLUMN_FLANGE / 2;
+    const right = toMm >= shed.span ? shed.span - FRAME_LINE - FRAME_SECTION : toJamb ? toMm : toMm - COLUMN_FLANGE / 2;
     const x0 = left + 10;
     const x1 = right - 10;
     if (x1 - x0 < 200) continue;
@@ -2109,7 +2173,7 @@ export function structureParts(shed: DimensionedShed, options: ShellOptions): St
     // The frame around each door and window, which the girts above stop against (05/12).
     ...openingFrameParts(shed, mullions),
     // Bracing is frame, not roof: it stays when the roof is lifted off.
-    ...bracingParts(shed, roof, plan),
+    ...bracingParts(shed, roof, plan, mullions),
   ];
 
   // Gable ends and the base/corner trim are walls, not roof: they stay when the roof is hidden,

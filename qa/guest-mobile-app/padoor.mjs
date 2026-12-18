@@ -1,0 +1,21 @@
+// 18/12: the Doors panel names the PA door "PA door". `node padoor.mjs <tag>` — desktop 1280. Screen to <tag>/padoor.png.
+import { chromium } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { toBuild } from './_flow.mjs';
+const OUT = join(dirname(fileURLToPath(import.meta.url)), process.argv[2] ?? 'after');
+await mkdir(OUT, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome' });
+const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+const errors = []; page.on('pageerror', (e) => errors.push(e.message.slice(0, 160)));
+await toBuild(page);
+await page.locator('.g-rail button, [class*=rail] button').filter({ hasText: /^Doors$/ }).first().click();
+await page.waitForTimeout(500);
+const head = page.locator('#g-kind-pa_door');
+console.log('label', await head.textContent());
+await head.scrollIntoViewIfNeeded();
+await page.waitForTimeout(400);
+await page.screenshot({ path: join(OUT, 'padoor.png'), clip: { x: 0, y: 180, width: 640, height: 700 } });
+console.log('errors', errors);
+await browser.close();

@@ -5,6 +5,7 @@ import type { GuestBuildingTypesResponse } from '@sq/contracts';
 import { type GuestBuildingTypeSpec } from '@sq/core/domain';
 import { applyQueuedOpen } from '../account';
 import { guestApi } from '../api';
+import { setSheetHidden, usePanels } from '../panels';
 import {
   chooseType,
   contactStarted,
@@ -18,14 +19,15 @@ import {
   useGuest,
   type GuestStep,
 } from '../store';
-import { missingSteps, needsDesign } from '../summary';
+import { missingSteps, needsDesign, shortLine } from '../summary';
 import { GuestHeader } from './GuestHeader';
 import { DesignPanel } from './DesignPanel';
 import { StepFooter } from './StepFooter';
 import { SendPanel } from './SendPanel';
 import { StartPanel } from './StartPanel';
 import { StepTabs, panelId, tabId } from './StepTabs';
-import { PhoneSummaryBar, SummaryBar } from './SummaryBar';
+import { PhoneAppBar } from './PhoneAppBar';
+import { PhoneSummaryBar, SummaryBar, useKeyboardOpen } from './SummaryBar';
 import { IconCheck } from './icons';
 
 type TypesState =
@@ -60,6 +62,8 @@ export function GuestQuote() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const shownStep = useRef<GuestStep | null>(null);
+  const keyboard = useKeyboardOpen();
+  const sheetHidden = usePanels((s) => s.sheetHidden);
 
   const loadTypes = useCallback(async () => {
     setTypes({ status: 'loading' });
@@ -70,6 +74,12 @@ export function GuestQuote() {
     setTypes(next);
     // The saved design and the address are read once the types are known, so `?type=` can be applied.
     hydrate(next.status === 'ready' ? next.types : null);
+    /*
+     * Opened straight on ② Build (`/quote?step=design` — a reload, a shared link): the sideways sheet
+     * starts put away so the first thing on screen is the model (client, 18/12). `hydrate` has already
+     * rewritten the address to the step it allowed. Only the phone-sideways layout draws the flag.
+     */
+    if (new URL(window.location.href).searchParams.get('step') === 'design') setSheetHidden(true);
     // "Open" / "Continue" on the profile page (account.ts).
     applyQueuedOpen(next.status === 'ready' ? next.types : null);
   }, []);
@@ -92,7 +102,11 @@ export function GuestQuote() {
       if (!focusSelector(takePendingFocus())) headingRef.current?.focus({ preventScroll: true });
       const main = mainRef.current;
       if (main !== null) {
-        const bar = document.querySelector<HTMLElement>('.g-tabbar')?.offsetHeight ?? 0;
+        // The sticky bar on screen: the step tabs, or the phone's app bar where they are hidden.
+        const bar = Math.max(
+          document.querySelector<HTMLElement>('.g-tabbar')?.offsetHeight ?? 0,
+          document.querySelector<HTMLElement>('.g-appbar')?.offsetHeight ?? 0,
+        );
         const top = main.getBoundingClientRect().top + window.scrollY - bar;
         if (window.scrollY > top) window.scrollTo({ top });
       }
@@ -126,9 +140,46 @@ export function GuestQuote() {
    */
   const nextFromStart: GuestStep = needsDesign(type) ? 'design' : 'send';
 
+  const hasDesign = design !== null && design.site !== undefined && contactStarted(contact);
+
+  /*
+   * Below 768 px and on a phone held sideways the page is an app (plan guest-mobile-app, 17/12): the
+   * app bar replaces the header, tabs, heading and footer, and each step's main button is pinned in a
+   * dock at the bottom. The CSS decides which frame shows; `data-kb` hides the dock under the keyboard.
+   */
   return (
-    <>
+    <div
+      className="g-app"
+      data-step={step}
+      data-kb={keyboard ? 'open' : undefined}
+      data-sheet={sheetHidden ? 'hidden' : undefined}
+    >
       <GuestHeader />
+      <PhoneAppBar step={step} design={design} type={type} hasDesign={hasDesign} onGo={go} onStartOver={startOver} />
+      {/* Sideways phone, ① and ③: the left of the screen introduces the page or names the design. */}
+      {step === 'design' ? null : (
+        <aside className="g-land-art" aria-hidden="true">
+          {step === 'start' || design === null ? (
+            <>
+              <p className="g-land-art-title">Design your shed. Get a quote by email.</p>
+              <ul className="g-hero-checks">
+                {['No sign-up', 'Design in 2D & 3D', 'Quote by email'].map((item) => (
+                  <li key={item}>
+                    <IconCheck />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <>
+              <p className="g-land-art-kicker">Your design</p>
+              <p className="g-land-art-title">{shortLine(design, type)}</p>
+              <p className="g-land-art-note">Check the details, then press Send.</p>
+            </>
+          )}
+        </aside>
+      )}
       <StepTabs step={step} design={design} type={type} contact={contact} missing={missing} designSeen={designSeen} onActivate={go}>
         {design === null ? null : <SummaryBar design={design} type={type} step={step} onSend={send} />}
       </StepTabs>
@@ -185,12 +236,12 @@ export function GuestQuote() {
 
       <StepFooter
         step={step}
-        hasDesign={design !== null && design.site !== undefined && contactStarted(contact)}
+        hasDesign={hasDesign}
         nextStep={step === 'start' ? nextFromStart : undefined}
         onGo={go}
         onStartOver={startOver}
       />
       {design === null ? null : <PhoneSummaryBar design={design} type={type} step={step} onSend={send} />}
-    </>
+    </div>
   );
 }

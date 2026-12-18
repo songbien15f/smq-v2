@@ -28,6 +28,14 @@ export const IconChevronRight = (p: IconProps) => (
   </Svg>
 );
 
+/** A window with its right-hand panel marked: shows or hides the side sheet beside the model (18/12). */
+export const IconPanelRight = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M14.5 4.5v15" />
+  </Svg>
+);
+
 export const IconUser = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="12" cy="8.5" r="3.5" />

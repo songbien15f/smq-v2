@@ -1,17 +1,18 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   configFromGuestDesign,
   previewFrameRows,
+  previewKneeBrace,
   withDimensions,
   type GuestBuildingTypeSpec,
   type GuestDesignInput,
 } from '@sq/core/domain';
 import type { CameraView, ViewMode } from '@sq/viewer3d';
 import { metresLabel } from '../designOps';
-import { closeTools, openTools, usePanels } from '../panels';
+import { LANDSCAPE_APP_QUERY, closeTools, openTools, setSheetHidden, usePanels } from '../panels';
 import { DesignCheckChip } from './DesignCheckChip';
 import { GuestPlan } from './GuestPlan';
 import { StageAlert } from './StageAlert';
@@ -26,6 +27,7 @@ import {
   IconLayers,
   IconList,
   IconNoOptions,
+  IconPanelRight,
   IconNoRoof,
   IconNoWall,
   IconPlanTop,
@@ -312,6 +314,21 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
   };
   const toolsShown = !folded || peek;
 
+  /*
+   * Phone held sideways (18/12): the sheet beside the model can be put away with its button, and
+   * opening the 3D tools always puts it away, so the tools and the model get the whole width. Folding the
+   * tools leaves it away; only the button brings it back (client, 18/12).
+   */
+  const sheetHidden = usePanels((s) => s.sheetHidden);
+  /** The tools' open state at the last render: only a guest opening them puts the sheet away. */
+  const toolsWere = useRef(toolsShown);
+  useLayoutEffect(() => {
+    const opened = toolsShown && !toolsWere.current;
+    toolsWere.current = toolsShown;
+    if (!opened || typeof window === 'undefined' || !window.matchMedia(LANDSCAPE_APP_QUERY).matches) return;
+    setSheetHidden(true);
+  }, [toolsShown]);
+
   useEffect(() => {
     const ok = webglAvailable();
     setWebgl(ok);
@@ -531,16 +548,29 @@ export function Stage({ design, type }: { design: GuestDesignInput; type: GuestB
               closeZoom
               lighting="daylight"
               /*
-                The guest's own answer about knee braces is the only signal this page has: there is no
-                cut list here. "No knee brace – if possible" therefore draws the triangular brackets,
-                which is what the visitor asked for; the estimator can still install them, and the
-                bill does (`docs/KNOWN-DEVIATIONS.md`).
+                The guest's answer about knee braces is a wish, and this page has no engineering row.
+                The book's table never braces a wall under 3.6 m (`previewKneeBrace`, 18/12), so a
+                low shed is drawn without them whatever the wish; the wish still goes to the estimator.
               */
-              kneeBrace={design.building.kneeBrace === 'standard'}
+              kneeBrace={previewKneeBrace(design.building.kneeBrace === 'standard', wallHeight ?? 0)}
               frameRows={frameRows}
             />
           </div>
         )}
+        {/*
+          Phone held sideways only (the CSS hides it elsewhere): put the sheet beside the model away, or
+          bring it back, under the full-screen button (18/12).
+        */}
+        <button
+          type="button"
+          className="g-stage-btn g-sheet-toggle"
+          aria-label={sheetHidden ? 'Show the design panel' : 'Hide the design panel'}
+          title={sheetHidden ? 'Show the design panel' : 'Hide the design panel'}
+          aria-pressed={!sheetHidden}
+          onClick={() => setSheetHidden(!sheetHidden)}
+        >
+          <IconPanelRight />
+        </button>
         {/* Full screen: its own corner, top-right of the view, on both tabs (05/12). */}
         {fullMode !== null ? (
           <button

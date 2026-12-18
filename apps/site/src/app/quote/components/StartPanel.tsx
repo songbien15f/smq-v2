@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GuestBuildingTypeSpec, GuestDesignInput } from '@sq/core/domain';
 import { nationalMobile } from '../mobile';
-import { contactStarted, contactValid, updateContact, chooseType, useGuest, type ContactDraft, type GuestStep } from '../store';
+import { contactStarted, contactValid, forgetMyDetails, updateContact, chooseType, useGuest, type ContactDraft, type GuestStep } from '../store';
 import { needsDesign } from '../summary';
 import { guestDesignFromType } from '@sq/core/domain';
 import { AddressPanel } from './AddressPanel';
@@ -31,10 +31,10 @@ type TypesState =
  * must come from the suggestions (`AddressPanel`), because a wind region cannot be estimated from a
  * typed suburb — the suburb list is the fallback and the manual fields are the last resort.
  *
- * ## The contact details stay on the page
+ * ## The contact details are remembered on this device
  *
- * `store.ts` never writes them to `localStorage`: a name, mobile and email left in a shared browser
- * is a leak, and the sentence under the form says so. A reload loses them and keeps the design.
+ * `store.ts` keeps the name, mobile and email in `localStorage` (`sq.guest.contact`, 90 days) so a
+ * reload, Start over or a new design does not clear them (18/12). "Clear my details" or Sign out forgets them.
  */
 
 const MOBILE_HINT = '0412 345 678';
@@ -78,6 +78,54 @@ export function StartPanel({
 
   const ready = design !== null && design.site !== undefined && contactStarted(contact);
   const canContinue = ready && contactValid(contact);
+  /** Which of ①'s first two questions a refused Continue pointed at; cleared once it is answered. */
+  const [missing, setMissing] = useState<'type' | 'address' | null>(null);
+  const missingType = missing === 'type' && design === null;
+  const missingAddress = missing === 'address' && design !== null && design.site === undefined;
+
+  /*
+   * Continue with something still missing (asked 18/12: "click ko có phản hồi gì"). The button is no
+   * longer `disabled` — a disabled button cannot answer — so a press scrolls to the first missing
+   * answer in page order (type, address, first name, last name, email, mobile), shows its inline
+   * error, focuses it and shakes it once with a red ring.
+   */
+  const flagMissing = (): void => {
+    let box: HTMLElement | null = null;
+    let input: HTMLElement | null = null;
+    if (design === null) {
+      setMissing('type');
+      box = document.querySelector<HTMLElement>('.g-start-section[aria-labelledby="g-start-type"] .g-type-grid');
+    } else if (design.site === undefined) {
+      setMissing('address');
+      box = document.querySelector<HTMLElement>('.g-start-section[aria-labelledby="g-start-address"]');
+      input = box?.querySelector<HTMLElement>('input:not([type="hidden"]):not([disabled])') ?? null;
+    } else {
+      const field: keyof ContactDraft =
+        contact.firstName.trim() === ''
+          ? 'firstName'
+          : contact.lastName.trim() === ''
+            ? 'lastName'
+            : !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact.email.trim())
+              ? 'email'
+              : 'mobile';
+      setTouched((t) => ({ ...t, [field]: true }));
+      const id = { firstName: 'g-first-name', lastName: 'g-last-name', email: 'g-email', mobile: 'g-mobile' }[field as 'firstName'];
+      input = document.getElementById(id);
+      box = input?.closest<HTMLElement>('.g-field') ?? input;
+    }
+    if (box === null) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    input?.focus({ preventScroll: true });
+    const target = box;
+    // After the smooth scroll has mostly landed, so the shake is seen rather than played off-screen.
+    window.setTimeout(() => {
+      target.classList.remove('g-attention');
+      void target.offsetWidth;
+      target.classList.add('g-attention');
+      window.setTimeout(() => target.classList.remove('g-attention'), 1000);
+    }, reduce ? 0 : 350);
+  };
 
   return (
     <div className="g-start">
@@ -95,20 +143,46 @@ export function StartPanel({
           1. What are you building?
         </h3>
         <TypePanel types={types} design={design} onRetry={onRetry} onPick={onChooseType} />
+        {missingType ? (
+          <p className="g-field-error" role="alert">
+            Pick a building to continue.
+          </p>
+        ) : null}
       </section>
 
-      {design === null ? null : (
-        <section className="g-start-section" aria-labelledby="g-start-address">
-          <h3 id="g-start-address" className="g-section-title">
-            2. Where will it be built?
-          </h3>
+      {/*
+        Always shown (asked 18/12): a visitor sees all three questions before answering the first. The
+        address lives on the design, so until a building is picked the field is locked and says why.
+      */}
+      <section
+        className={`g-start-section${design === null ? ' is-locked' : ''}`}
+        aria-labelledby="g-start-address"
+      >
+        <h3 id="g-start-address" className="g-section-title">
+          2. Where will it be built?
+        </h3>
+        {design === null ? (
+          <p className="g-section-hint" id="g-address-locked">
+            Pick a building above first, then enter its address here.
+          </p>
+        ) : null}
+        <fieldset
+          className="g-fieldset-plain"
+          disabled={design === null}
+          aria-describedby={design === null ? 'g-address-locked' : undefined}
+        >
           {/* The estimate now renders inside AddressPanel, beside the address it describes. */}
           <AddressPanel
             enclosure={type?.config.enclosure ?? 'enclosed'}
             mode={type?.config.mode ?? 'design'}
           />
-        </section>
-      )}
+        </fieldset>
+        {missingAddress ? (
+          <p className="g-field-error" role="alert">
+            Enter the address and pick it from the list to continue.
+          </p>
+        ) : null}
+      </section>
 
       <section className="g-start-section" aria-labelledby="g-start-contact">
         <h3 id="g-start-contact" className="g-section-title">
@@ -217,7 +291,12 @@ export function StartPanel({
           </div>
         </div>
         <p className="g-contact-note">
-          Reloading keeps your design and address, but clears your name, mobile and email.
+          Your name, mobile and email are remembered on this device for your next quote.{' '}
+          {[contact.firstName, contact.lastName, contact.mobile, contact.email].some((v) => v.trim() !== '') ? (
+            <button type="button" className="g-link-btn g-contact-clear" onClick={forgetMyDetails}>
+              Clear my details
+            </button>
+          ) : null}
         </p>
       </section>
 
@@ -252,8 +331,7 @@ export function StartPanel({
         <button
           type="button"
           className="g-btn g-btn-primary"
-          disabled={!canContinue}
-          onClick={() => onNext(nextStep)}
+          onClick={() => (canContinue ? onNext(nextStep) : flagMissing())}
         >
           <span>
             Continue to <span className="g-wide-only">{nextStep === 'send' ? 'Send request' : 'Building'}</span>

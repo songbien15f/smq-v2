@@ -546,6 +546,292 @@ Kéo chuột lên tới hết cỡ thì camera nằm thẳng dưới sàn, nhìn
 
 **Kiểm tra:** typecheck site đạt; `next build` site đạt; `qa/iphone-2026-12-17/phone.mjs` (Chrome giả lập iPhone 8, tắt Fullscreen API như iPhone): mở danh sách vẫn 375 px, fullscreen bật/tắt đúng (khung 375 × 667, thoát thì trả lại cuộn trang), nút AI ẩn khi chân khung nằm dưới nó, không có lỗi trang. **Chưa thử trên máy iOS 15 thật** (máy này không có WebKit cũ); bằng chứng là bundle không còn cú pháp Safari 15 không hiểu. Site thật cần build và deploy lại mới có hiệu lực.
 
+## Bổ sung 17/12 — Guest trên điện thoại thành khung "app"
+
+Khách: người dùng trang Guest phần lớn dùng điện thoại; cần giống app và ưu tiên phần 3D ở cả màn dọc lẫn màn ngang. Làm theo mockup đã duyệt (`qa/guest-mobile-mockup/out/`, plan `docs/plans/guest-mobile-app.md`). Chỉ áp dụng khi màn hình < 768 px hoặc điện thoại xoay ngang (cao < 500 px, rộng < 1024); **desktop và iPad giữ nguyên**, geometry 2D không đụng.
+
+**Sửa gì**
+- **Thanh trên chung cho 3 step** (`PhoneAppBar.tsx`): nút quay lại (step 1 là logo), tiêu đề (Start / "Garage · 6.00 × 6.00 m" / Send), dòng "Step N of 3", 3 vạch tiến độ bấm được (xanh = xong, đỏ = đang ở), menu ⋮ gồm Sign in hoặc My profile/Sign out, Start over, ghi chú "Your design is saved on this device". Thay cho header + thanh tab cũ trên điện thoại.
+- **Dock đáy chung**: một nút đỏ 50 px — "Continue to Build", "Continue to Send", "Send quote request". Ở Build có thêm nút danh sách bên trái (mở bảng tóm tắt thiết kế, sửa được). Bỏ thanh navy "Send quote request" luôn hiện ở mọi step. Bàn phím bật thì dock ẩn.
+- **Build**: 3D chiếm hết phần giữa thanh trên và dock; công cụ thành **ngăn kéo** dưới mô hình với tab Size · Colours · Doors · **AI** (AI là một tab, bỏ nút đỏ "AI Assistant" nổi). Bấm tab hoặc tay nắm thì ngăn kéo mở (tối đa 46% chiều cao), bấm tay nắm lần nữa thì thu lại.
+- **Màn ngang**: 2 cột — trái ~62% là 3D (Build) hoặc mảng navy giới thiệu/tóm tắt (Start, Send); phải là app (thanh trên, nội dung, dock). Ở Build ngăn công cụ luôn mở.
+- Bảng tóm tắt ở Send xếp nhãn trên giá trị (trước đây cột ngang bị bóp, chữ "Garage" rớt từng ký tự).
+
+| | Trước | Sau |
+|---|---|---|
+| Dọc (iPhone 13, 390 × 844) | ![](img/guest-mobile-app/before-port.png) | ![](img/guest-mobile-app/after-port.png) |
+| Ngang (844 × 390) | ![](img/guest-mobile-app/before-land.png) | ![](img/guest-mobile-app/after-land.png) |
+
+Thứ tự 5 ảnh dọc: Start trống · Start đã điền · Build · Build mở Size · Send. Ảnh "trước" cột cuối là Start chứ không phải Send: code cũ không có nút qua Send trên điện thoại ở chỗ script bấm, và không dựng lại được bản cũ (không dùng git stash). Huy hiệu "N 1 Insight" là lớp phủ dev của Next.
+
+| Tay nắm mở ngăn kéo · tab AI mở trợ lý · menu ⋮ | Desktop 1440 (không đổi) |
+|---|---|
+| ![](img/guest-mobile-app/after-interact.png) | ![](img/guest-mobile-app/after-desktop.png) |
+
+**Kiểm tra:** typecheck site đạt. `qa/guest-mobile-app/shots.mjs --tag after` (Chrome giả lập iPhone 13, dọc + ngang): không lỗi trang, không tràn ngang. `qa/guest-mobile-app/interact.mjs`: tay nắm mở/đóng đúng, tab AI mở trợ lý, menu ⋮ mở và đóng bằng Esc, nút quay lại về Start, desktop không có thanh app và còn header + tab cũ. **Chưa thử trên iPhone thật.** Site thật cần build và deploy lại mới có hiệu lực.
+
+**Bổ sung 18/12**
+- **Nhãn nút Start thống nhất:** trước đây màn dọc ghi "Continue to Build", màn ngang lại ghi "Continue to Building" (màn ngang rộng 844 px nên lấy nhãn dài). Giờ trong khung app, cả 2 chiều đều ghi **"Continue to Build"**, khớp với tên step trên thanh tiến độ và nút "Continue to Send" ở Build. Desktop vẫn giữ nhãn dài.
+- **Ghi nhớ Tên, Họ, Email, Mobile trên máy:** lưu trong `localStorage` của trình duyệt, khoá `sq.guest.contact`, giữ 90 ngày. Tải lại trang hoặc làm thiết kế thứ hai không phải gõ lại. Ô "Additional request" và ô đồng ý **không** lưu. Bấm Start over hoặc Sign out thì xoá luôn, và câu dưới form đổi thành "Your name, mobile and email are remembered on this device. Start over clears them." Dùng localStorage chứ không dùng cookie, vì cookie bị gửi lên server ở mọi request (lộ thông tin cá nhân qua mạng và log) mà không đem lại lợi ích gì. Với khách, hai cách giống nhau: "nhớ trên máy này".
+
+![](img/guest-mobile-app/after-remember.png)
+
+Kiểm tra bằng `qa/guest-mobile-app/remember.mjs` (dọc và ngang). Nhãn nút là "Continue to Build" ở cả 2 chiều. Sau khi tải lại, 4 ô được điền lại, ô yêu cầu thì để trống. Mở thẳng `?step=design` sau khi tải lại vẫn vào được Build (trước đây bị đẩy về Start vì mất thông tin liên hệ). Start over xoá cả khoá lẫn ô. Không có lỗi trang.
+
+**Bổ sung 18/12 (2) — Bấm "Continue to Build" khi còn thiếu**
+
+- **Trước:** khi còn ô bắt buộc chưa điền, nút bị `disabled`. Bấm không có phản hồi gì, nên khách không biết còn thiếu gì.
+- **Sau:** nút luôn bấm được.
+  - Đủ thông tin: bấm thì sang Build như cũ.
+  - Còn thiếu: trang cuộn mượt tới ô thiếu **đầu tiên**, theo thứ tự trên trang: loại công trình → địa chỉ → First name → Last name → Email → Mobile.
+  - Con trỏ được đặt vào ô đó, lời nhắc đỏ hiện ngay dưới ô (ví dụ "Enter the address and pick it from the list to continue."), và ô rung nhẹ một lần kèm vòng đỏ lan ra.
+  - Nếu máy bật "giảm chuyển động" (reduced motion) thì không rung, chỉ hiện viền đỏ.
+  - Áp dụng cho cả điện thoại (dọc/ngang) lẫn desktop, vì cùng một nút.
+
+Ảnh dưới chụp giữa lúc rung, mỗi ảnh sau một lần bấm: chưa chọn loại → chưa có địa chỉ → thiếu First name → email sai → thiếu mobile.
+
+![](img/guest-mobile-app/after-missing-port.png)
+
+Màn ngang 844×390, 4 lần bấm đầu:
+
+![](img/guest-mobile-app/after-missing-land.png)
+
+Kiểm tra bằng `qa/guest-mobile-app/missing.mjs`, chạy cả dọc và ngang:
+- Mỗi lần bấm, ô đúng được focus và được đánh dấu.
+- URL vẫn là `?step=start`.
+- Khi điền đủ, bấm thì sang `?step=design`.
+- Không có lỗi trang.
+
+**Bổ sung 18/12 (3) — Chữ tooltip thanh công cụ 3D ở chế độ tối**
+
+Nền tooltip dùng màu `--g-heading`. Ở chế độ tối màu này thành xanh nhạt (#c7d5f5), nhưng chữ vẫn để trắng cố định, nên "No wall", "No roof"… gần như không đọc được. Giờ chữ lấy màu nền trang (`--g-surface`):
+- Chế độ sáng giữ nguyên: chữ trắng trên nền navy.
+- Chế độ tối: chữ navy đậm #131c33 trên nền xanh nhạt, tương phản khoảng 12:1.
+
+Trước (ảnh khách gửi, chế độ tối):
+
+![](img/guest-mobile-app/before-tip-dark.png)
+
+Sau, chế độ tối rồi chế độ sáng:
+
+![](img/guest-mobile-app/after-tip-dark.png)
+
+![](img/guest-mobile-app/after-tip-light.png)
+
+Kiểm tra bằng `qa/guest-mobile-app/tip.mjs` (desktop 1440×900, đo màu `::after` khi hover).
+
+**Bổ sung 18/12 (4) — Ô "Nothing to flag" khi xoay ngang, và rà màu chế độ tối**
+
+*Lỗi tràn khung.* Điện thoại xoay ngang (ví dụ 956×440) rộng hơn 767 px, nên không ăn quy tắc màn dọc. Khi mở "Nothing to flag", hàng chip giãn theo câu dài nhất và chạy xuống dưới bảng công cụ bên phải: khung chiếm 8–723 px trong khi vùng 3D chỉ rộng 593 px. Giờ ở cả màn dọc lẫn màn ngang, hàng chip được xuống dòng và rộng không quá vùng 3D: còn 8–585 px ở máy 956 px và 8–515 px ở máy 844 px. Desktop vẫn dùng popover như cũ.
+
+*Rà màu chế độ tối.* Script `qa/guest-mobile-app/contrast.mjs` mở từng màn: Start (trống và khi báo thiếu ô), Build (Size, Colours, Doors, AI, danh sách kiểm tra) và Send. Mỗi màn chạy ở desktop 1440×900, điện thoại ngang 956×440 và dọc 390×844. Script đo tương phản mọi chữ đang hiện so với nền thật phía sau, rồi liệt kê chữ dưới chuẩn WCAG AA (4.5:1, chữ lớn 3:1). Trước khi sửa có 3 lỗi:
+
+| Chỗ | Trước | Sửa |
+|---|---|---|
+| Chữ "Nothing to flag" | xanh lá #177245 trên navy, 2.8:1 | thêm `--g-ok` riêng cho chế độ tối là #4cc38a, khoảng 8:1 |
+| Chữ "AI" trên avatar trợ lý | trắng trên xanh nhạt, 1.5:1 | chữ lấy `--g-surface` (navy ở chế độ tối, trắng ở chế độ sáng) |
+| Nút "2D" trên thanh nổi của vùng 3D (màn ngang) | xám nhạt trên tấm trắng, 1.8:1 | tấm nền theo theme qua token mới `--g-float` (navy mờ ở chế độ tối) |
+
+Cùng lỗi "chữ trắng trên nền sẽ thành nhạt ở chế độ tối" còn ở 5 chỗ ít gặp, script không bắt được vì lúc đo chúng không hiện: số bước đã xong, nút navy của thanh 3D, dấu tick xác nhận, badge trợ lý, badge nút nổi. Các chỗ này cũng đã chuyển sang `--g-surface`. Sau khi sửa, script không còn chữ nào dưới chuẩn, ở cả chế độ tối lẫn chế độ sáng.
+
+Trước (máy 956×440, chế độ tối): khung chạy dưới bảng bên phải, chữ xanh khó đọc, thanh 2D/3D nền trắng:
+
+![](img/guest-mobile-app/before-check-land-dark.png)
+
+Sau, máy 956×440 rồi máy 844×390:
+
+![](img/guest-mobile-app/after-check-land-dark.png)
+
+![](img/guest-mobile-app/after-check-land844-dark.png)
+
+Kiểm tra bằng `qa/guest-mobile-app/checkpop.mjs` (đo vị trí khung) và `contrast.mjs dark|light` (đo tương phản).
+
+**Bổ sung 18/12 (5) — Thanh công cụ 3D trên iPhone SE ngang, và nút ẩn/hiện bảng bên phải**
+
+*Thanh công cụ xuống hàng.* iPhone SE xoay ngang (667×375) chỉ có 414 px cho vùng 3D, nên thanh nổi được tối đa 350 px. Thanh mở rộng gồm 2D, 3D, hai menu, Kích thước, Đặt lại và nút gập, và cần 355 px. Thiếu 5 px nên nút cuối rơi xuống hàng thứ hai, cao 100 px. Ở màn ngang, khoảng cách giữa các nút giảm từ 4 px xuống 2 px. Giờ thanh rộng 343 px, nằm trên 1 hàng (cao 52 px) ở SE, iPhone 16 (844×390) và Pro Max (956×440). Nút vẫn giữ cỡ chạm 44 px.
+
+*Ẩn/hiện bảng bên phải.* Ở màn ngang của bước ② có thêm nút ẩn/hiện bảng, nằm ngay dưới nút toàn màn hình. Bấm lần đầu thì bảng công cụ, thanh tiêu đề và thanh đáy cùng ẩn đi, và vùng 3D chiếm hết bề ngang: 667 px ở SE, 956 px ở Pro Max. Bấm lần nữa thì bảng hiện lại, đúng tab đang mở. Nếu trợ lý AI cần mở một nhóm công cụ (ví dụ Size), bảng tự hiện lại. Màn dọc và desktop không có nút này.
+
+*Tự ẩn khi mở rộng thanh công cụ (chỉnh theo góp ý cùng ngày).* Mỗi lần người dùng mở rộng thanh (nút mũi tên), bảng bên phải luôn tự ẩn, không cần chờ thanh bị xuống hàng. Gập thanh lại thì bảng vẫn ẩn; muốn mở lại thì bấm nút ẩn/hiện bảng. Lúc mới vào bước ② bảng vẫn hiện. Đã kiểm tra ở SE 667×375 và SE 568×320: mở rộng thì bảng ẩn, vùng 3D rộng hết màn hình; gập lại thì bảng vẫn ẩn; bấm nút thì bảng hiện.
+
+Từ trên xuống: trước khi sửa (SE, 2 hàng); sau khi sửa (SE, 1 hàng, bảng vẫn hiện); sau khi bấm nút ẩn bảng; mở rộng thanh thì bảng tự ẩn (ảnh chụp ở SE 568×320):
+
+![](img/guest-mobile-app/toolbar-sheet-toggle.png)
+
+Kiểm tra bằng `qa/guest-mobile-app/tb.mjs` ở 4 cỡ máy (568×320, 667×375, 844×390, 956×440). Script đo kích thước thanh, vùng 3D, thuộc tính `data-sheet`, và kiểm tra thanh tiêu đề/thanh đáy ẩn và hiện đúng sau mỗi lần bấm.
+
+**Bổ sung 18/12 (6) — Thu gọn thẻ cửa trong tab Doors; lỗi "Tick the box" ở bước ③**
+
+*Thu gọn cửa.* Trước đây mỗi cửa là một thẻ luôn mở (Size, Wall, Position, Motorised), nên hai cửa đã dài hơn một màn hình điện thoại. Bây giờ:
+- Đầu mỗi thẻ có mũi tên. Bấm vào đầu thẻ thì thẻ thu về một dòng, ví dụ "Roller door 1 2.4 × 2.1 m" và bên dưới là "Front · Centre". Bấm lần nữa thì thẻ mở lại.
+- Khi có từ 2 cửa trở lên, phía trên danh sách có dòng "2 doors & windows" và nút **Collapse all / Expand all** để thu gọn hoặc mở tất cả.
+- Cửa mới thêm luôn mở sẵn. Nút thùng rác vẫn nằm ở đầu thẻ, kể cả khi thẻ đã thu gọn.
+
+*"Tick the box so we can contact you about this quote" là gì.* Đây là ô đồng ý "I agree to be contacted about this quote by phone and email" ở cuối bước ③. Bên bán cần khách đồng ý thì mới được gửi báo giá qua email hoặc điện thoại, và API cũng bắt buộc `consent: true`. Có ba chỗ làm khách khó hiểu:
+- Lỗi nằm trong khung "There is 1 problem" ở đầu form, cách xa ô tick.
+- Bấm vào lỗi thì bị đưa về bước ① thay vì tới ô tick.
+- Câu chữ không nói rõ phải tick vào ô nào.
+
+Đã sửa như sau:
+- Nếu chỉ thiếu ô tick, khi bấm Send trang sẽ cuộn tới ô tick, focus vào ô và rung nhẹ giống ở bước ①. Lỗi hiện ngay dưới ô: "Tick this box first — we can only send you a quote if you agree to be contacted".
+- Khung "There is N problems" chỉ còn dùng khi thiếu thông tin ở bước ①. Nếu trong khung có lỗi ô tick thì bấm vào lỗi đó sẽ tới ô tick, không về bước ① nữa.
+
+Đã kiểm tra bằng `qa/guest-mobile-app/folds.mjs` trên iPhone 13 dọc:
+- Thu gọn 1 thẻ: thẻ cao 64 px thay vì 411 px.
+- Collapse all: cả 2 thẻ còn 64 px. Expand all mở lại như cũ.
+- Send khi chưa tick: không còn khung tóm tắt, focus vào `g-send-consent`, không có lỗi JS.
+
+![Thu gọn cửa và ô đồng ý](img/guest-mobile-app/doors-fold-consent.png)
+
+**Bổ sung 18/12 (7) — Tên, phone, mail không còn bị xoá khi làm báo giá mới**
+
+*Lỗi.* Mục "Bổ sung 18/12" phía trên đã lưu 4 ô Tên, Họ, Email, Mobile vào `localStorage`, nhưng khi đó tôi để nút Start over xoá luôn cả 4 ô. Sau khi gửi yêu cầu, nút "Start a new design" cũng gọi đúng hàm `startOver()` đó. Vì vậy mỗi lần bắt đầu báo giá mới, form lại trống. Nghĩa là chỉ phần "tải lại trang" chạy đúng, còn đúng trường hợp khách quan tâm là làm yêu cầu tiếp theo thì không.
+
+*Sửa.* `startOver()` (trong `store.ts`) bây giờ chỉ xoá thiết kế, địa chỉ và bước đang làm. Tên, Họ, Email, Mobile được giữ lại. Ô đồng ý và ô Additional Request vẫn bắt đầu trống.
+
+Để xoá thông tin, ví dụ khi dùng máy chung, câu dưới form ở bước ① đổi thành "Your name, mobile and email are remembered on this device for your next quote." Câu này đi kèm link **Clear my details**, chỉ hiện khi đã có thông tin. Sign out cũng vẫn xoá như trước. Câu trong hộp xác nhận Start over đổi thành "…Your name, mobile and email stay for the next quote."
+
+*Kiểm tra* bằng `qa/guest-mobile-app/remember.mjs`, ở iPhone 13 dọc và ngang:
+- Sau Start over, 4 ô vẫn là Test / Guest / test.guest+qa@example.com / 412 345 678, và khoá `sq.guest.contact` vẫn còn.
+- Bấm Clear my details thì các ô trống, khoá bị xoá và link biến mất.
+- Không có lỗi trang.
+
+![Sau Start over](img/guest-mobile-app/contact-kept-startover.png)
+
+**Bổ sung 18/12 (8) — Nút "Send quote request" trên thanh tiêu đề chỉ còn ở bước ②**
+
+*Nút này dùng để làm gì.* Ở màn hình rộng từ 768 px trở lên, khung "Your design" trên thanh tiêu đề có nút đỏ "Send quote request". Nút này đưa khách sang bước ③, hoặc quay về bước nào còn thiếu thông tin. Trên điện thoại thì không có nút này, chỗ đó là nút "Continue to Send" ở thanh dưới của bước ②.
+
+*Vấn đề ở bước ①.*
+- Nút này trùng việc với "Continue to Build" ở cuối form.
+- Khi form còn thiếu, nút tính ra đích đến là bước ①. Khách đang ở chính bước ① nên bấm không có phản ứng gì (`goTo('start')` trả về ngay).
+
+*Sửa.*
+- Nút chỉ hiện ở bước ②. Ở đó nó là lối tắt sang ③ luôn nhìn thấy được trong lúc khách xoay hoặc chỉnh 3D.
+- Ở bước ① khách chỉ còn một nút chính là Continue to Build, vốn đã cuộn tới ô thiếu và rung ô đó.
+- `focusSelector` nay rung khung `.g-field` của ô được nhảy tới, giống bước ①. Vì vậy mọi lần bị đưa về ô còn thiếu (từ tab, từ danh sách tóm tắt) đều có phản hồi thấy được.
+
+*Kiểm tra* bằng `qa/guest-mobile-app/sendbtn.mjs`, ở khổ 1280×800: bước ① có 0 nút, bước ② có 1 nút, bấm nút thì sang `step=send`, không có lỗi trang.
+
+![Send quote request chỉ ở bước 2](img/guest-mobile-app/send-btn-step2-only.png)
+
+## Bổ sung 18/12 — Giằng đầu hồi ở nhà nhỏ
+
+*Lỗi:* nhà 1.8 × 6.0 m (và mọi nhà không có cột giữa đầu hồi, nhịp dưới khoảng 6 m) có dấu X ở end wall chỉ phủ nửa đầu hồi. Một đầu của X bám vào giữa nhịp, nơi không có cột nào.
+
+*Nguyên nhân:* quy tắc chọn ô giằng (`bracingPlan.ts`, đóng băng) chia đôi đầu hồi tại đỉnh mái khi không có cột giữa; đó là cách BOM đo. Phần vẽ coi mép nửa đó như một cột thật. Desktop thì không vẽ giằng end wall khi đầu hồi không có cột giữa (`EndWall3D.cs:721`).
+
+*Sửa (chỉ phần vẽ, `structure3d.ts` `bracingParts`):* mép ô không có cột được kéo tới chỗ bám gần nhất: cột giữa, cột khung cửa (nếu nửa kia có cửa đi), hoặc cột góc. Nhà nhỏ giờ có X từ cột góc sang cột góc. Nhà có cột giữa (từ 6 m) không đổi. `bracingPlan.ts` và BOM không đổi: BOM vẫn tính giằng nửa nhịp.
+
+*Kiểm tra:* `qa/guest-3d-cad-2026-12/small-end.mjs` chụp trước/sau. Chạy thử toạ độ: nhịp 1.8 và 4 m có X nằm giữa nhịp; nhịp 4 m có cửa PA ở nửa phải (trước hoặc sau) thì X dừng ở cột khung cửa; nhịp 9 m giữ nguyên.
+
+![Giằng đầu hồi nhà 1.8 m, trước và sau](img/guest-mobile-app/end-wall-brace-small.png)
+
+## Bổ sung 18/12 — Giằng góc (knee brace) ở nhà thấp và nhà hẹp
+
+*Lỗi:* ở nhà 1.8 × 2.2 m, hai thanh chéo nhỏ ở đỉnh end wall là hai giằng góc. Mỗi thanh chạy tới 1 100 mm, quá đỉnh mái 500 mm, nên hai thanh bắt chéo nhau.
+
+*Luật thật (bảng kỹ thuật trong sách giá, `view_system_lookup_data.KB_type`):* trên 2 752 dòng, mọi dòng có chiều cao 2.5, 3.0 hoặc 3.5 m đều là `NONE`. Giằng góc (`SINGLE`, thép Z15019, hoặc `DOUBLE`) chỉ xuất hiện từ chiều cao 3.6 m. BOM đã theo bảng này (`lib/bom/groups/frame.ts:318`): khi `KB` để trống thì không tính tiền giằng góc. Trang Guest không có dòng kỹ thuật, nên trước đây vẽ giằng góc theo mong muốn của khách.
+
+*Sửa:*
+- Thêm `previewKneeBrace(wish, height)` và `KNEE_BRACE_MIN_HEIGHT = 3600` vào `structure3d.ts`. Trang Guest (`Stage.tsx`) chỉ vẽ giằng góc khi khách chọn "Knee Brace" **và** nhà cao từ 3.6 m. Mong muốn của khách vẫn được gửi cho estimator như cũ.
+- Thêm chốt an toàn `kneeBraceLeg` cho mọi nơi vẽ giằng góc: cạnh của thanh không dài quá chiều dài / √2, nửa chiều cao cột, và khoảng từ mặt trong cột tới giữa nhịp trừ 100 mm. Hai giằng góc của một khung không bao giờ chạm nhau, cả ở mái dốc hai phía lẫn mái đơn.
+- Chỉ sửa phần vẽ. BOM, sách giá và trang dealer không đổi.
+
+*Kiểm tra:* 1 294 test của core đều qua. Typecheck của core và site đều qua. Chụp lại bằng `qa/guest-3d-cad-2026-12/small-end.mjs <nhãn> [chiều cao]`.
+
+![Giằng góc ở nhà thấp và nhà hẹp, trước và sau](img/guest-mobile-app/knee-brace-low-shed.png)
+
+## Bổ sung 18/12 — Step 1 hiện mục địa chỉ; roller door kích thước tùy chỉnh
+
+*Step 1:* trước đây mục "2. Where will it be built?" chỉ hiện sau khi khách chọn loại nhà. Giờ mục này luôn hiện. Khi chưa chọn loại nhà, mục bị làm mờ và khóa (`fieldset disabled`), kèm dòng nhắc "Pick a building above first…". Lý do khóa: địa chỉ được lưu trong thiết kế (`design.site`), mà thiết kế chỉ có sau khi chọn loại nhà. Bấm Continue khi chưa chọn gì vẫn báo "Pick a building to continue." như cũ. (`StartPanel.tsx`, `guest.css`)
+
+*Roller door:* thêm chip "Custom" bên cạnh các size có sẵn. Chọn Custom thì hiện hai ô Width / Height (mm), áp dụng khi rời ô hoặc nhấn Enter.
+- Khoảng cho phép là 1850–5600 mm rộng × 2100–5000 mm cao, bước 10 mm. Đây là khoảng của bảng `roller_door` trong sách giá (type A, AA và B). Engine báo giá một size bất kỳ bằng cửa nhỏ nhất trong sách mà vẫn đủ lớn (`lib/bom/openings.ts`), nên mọi size trong khoảng này đều tính được giá.
+- Nhập ngoài khoảng: ô đỏ, báo lỗi, size cũ được giữ nguyên.
+- Luật đặt cửa vẫn áp dụng. Ví dụ, cửa 3.2 m trên đầu hồi 6 m bị từ chối vì rộng hơn khoảng giữa hai cột.
+- Core: `GUEST_ROLLER_CUSTOM` và `guestOpeningSizeAllowed` (`guest.ts`) dùng chung cho `validateGuestDesign`, `addOpening` và `resizeOpening` (`guestOps.ts`). AI Assistant cũng được báo là có thể đặt size tùy chỉnh (`guestAssistant.ts`).
+- Cửa sổ và cửa PA vẫn chỉ chọn theo chip.
+
+*Kiểm tra:* typecheck của core, site và api đều qua. 711 test domain của core đều qua. Chạy trên trang bằng `qa/guest-mobile-app/rdcustom.mjs`: mục 2 bị khóa đúng; 2600 × 2400 được áp dụng và check list báo "Nothing to flag"; nhập 7000 bị từ chối; không có lỗi trong console.
+
+![Step 1 mục địa chỉ và roller door Custom](img/guest-mobile-app/step1-address-rd-custom.png)
+
+## Bổ sung 18/12 — Tên "PA door"
+
+Ở mục Doors, dòng chọn số lượng cửa từng ghi "Personal access door 820 mm". Giờ dòng này ghi "PA door", giống tên trên thẻ cửa và trong popover 2D (`OPENING_NAMES` trong `designOps.ts`). Chỉ đổi chữ hiển thị trên trang Guest. Email gửi khách và trang admin vẫn ghi "Personal access door". Kiểm tra bằng `qa/guest-mobile-app/padoor.mjs`, không có lỗi trong console.
+
+![Tên PA door, trước và sau](img/guest-mobile-app/pa-door-name.png)
+
+## Bổ sung 18/12 — Màn hình ngang khi ẩn bảng: nút bên phải bị tràn
+
+**Lỗi:** iPhone 16 nằm ngang (852×393), bấm ẩn bảng thiết kế → hai nút Full screen và Hiện bảng ở góc phải bị cắt mất một phần.
+
+**Nguyên nhân (tái hiện được):**
+- Vùng 3D được đặt `width: 100vw`. Ở trình duyệt có thanh cuộn chiếm chỗ (Chrome máy tính, DevTools), `100vw` tính cả thanh cuộn: trang rộng 837 px nhưng vùng 3D rộng 852 px, nên hai nút nằm dưới thanh cuộn.
+- Thanh cuộn vẫn còn vì bảng chỉ bị ẩn bằng `visibility`, chiều cao 1863 px của nó vẫn giữ trang cuộn dọc.
+
+**Sửa (`guest.css`, chỉ trong layout màn hình ngang):**
+- Vùng 3D dùng `right: 0` thay cho `width: 100vw`.
+- Khi ẩn bảng, khung chính bị giới hạn `max-height: 100dvh; overflow: hidden`, nên trang không còn cuộn.
+
+**Kiểm tra** (`qa/guest-mobile-app/rotate.mjs`, có và không có thanh cuộn, có xoay dọc ↔ ngang và Full screen):
+
+| | Trước | Sau |
+|---|---|---|
+| Chiều cao trang | 1863 px | 393 px |
+| Chiều rộng trang | 837 px (bị thanh cuộn chiếm) | 852 px |
+| Mép phải nút Hiện bảng | 844 px (khuất) | 844 px (nằm trọn) |
+
+Khi hiện bảng, trang vẫn cuộn như cũ. Không có lỗi trang.
+
+![Màn hình ngang khi ẩn bảng — trước/sau](img/guest-mobile-app/landscape-hidden-sheet.png)
+
+## Bổ sung 18/12 — Mở thẳng Build thì tự ẩn bảng bên phải
+
+**Yêu cầu:** mở trang bằng `/quote?step=design` (tải lại trang, hoặc link được chia sẻ) thì tự ẩn bảng bên phải cho gọn màn hình.
+
+**Sửa (`GuestQuote.tsx`):** sau khi trang đọc xong địa chỉ (`hydrate`), nếu bước được mở là Build thì đặt `sheetHidden = true`.
+- Chỉ bố cục điện thoại nằm ngang mới vẽ bảng bên cạnh mô hình; các bố cục khác bỏ qua cờ này.
+- Đi tới Build bằng nút Continue thì bảng vẫn hiện như cũ, vì người dùng cần bảng để chỉnh ngay.
+- Nút "Show the design panel" ở góc phải vẫn mở lại bảng.
+
+**Kiểm tra** (`qa/guest-mobile-app/firstload.mjs`, 852×393):
+
+| | Trước | Sau |
+|---|---|---|
+| Đi tới Build bằng Continue | hiện | hiện |
+| Mở mới `/quote?step=design` | hiện | **ẩn** |
+| Bấm nút mở bảng | — | hiện lại |
+
+Không có lỗi trang. Ô "N · 1 Insight" trong ảnh là huy hiệu của chế độ dev Next.js, không có trên bản chạy thật.
+
+![Mở thẳng Build — trước/sau](img/guest-mobile-app/first-load-sheet-hidden.png)
+
+## Bổ sung 18/12 — Cuộn chuột phóng to sát hơn: giới hạn 1.5 m → 0.3 m
+
+**Yêu cầu:** cuộn chuột phóng to thì bị dừng trước khi tới sát góc nhà; tăng giới hạn phóng to.
+
+**Nguyên nhân:** trên trang Guest, camera không được lại gần điểm tâm xoay dưới 1.5 m (`minDistance` của OrbitControls).
+
+**Sửa:**
+- `packages/viewer3d/src/camera.ts`: thêm hằng `CLOSE_ZOOM_MIN = 0.3`.
+- `ShedViewer.tsx`: chế độ `closeZoom` (chỉ trang Guest bật) dùng hằng này thay cho 1.5.
+- Trình soạn báo giá của đại lý giữ nguyên giới hạn cũ (tối thiểu 4 m, hoặc 35% chiều lớn nhất của nhà nếu lớn hơn).
+- Mặt phẳng cắt gần của camera ở chế độ này là 0.05 m, nên ở 0.3 m tường trước mặt vẫn hiện đủ.
+- Thêm `window.__sqQaCameraRead()`, chỉ có ở bản dev, để script đọc lại vị trí camera.
+
+**Kiểm tra** (`qa/guest-mobile-app/zoomcorner.mjs`, 1280×800, nhà 6×6 m):
+- Đặt tâm xoay vào cột góc nhà, rồi cuộn 120 nấc tại giữa màn hình.
+
+| | Trước | Sau |
+|---|---|---|
+| Khoảng cách gần nhất tới cột góc | 1.50 m | **0.30 m** |
+
+Không có lỗi trang. Mỗi nấc cuộn vẫn tiến khoảng 5% khoảng cách còn lại, nên càng gần thì càng chậm, giống trước.
+
+![Cuộn chuột vào góc nhà — trước/sau](img/guest-mobile-app/zoom-limit.png)
+
 ## Hỏi đáp
 
 **Ô "Roof sheeting" nằm ở đâu?** Bảng thiết kế bên trái trang Guest, ngay dưới "Wall sheeting"; mặc định Corrugated. Design summary có dòng "Roof sheeting: …".

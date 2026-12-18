@@ -14,6 +14,13 @@ const FIT_MARGIN = 1.12;
  * nudging it — one number for both, so they cannot drift apart.
  */
 export const POLAR_EPSILON = 0.02;
+
+/**
+ * How close the Guest page's orbit may come to its target, in metres (`closeZoom`). It was 1.5 m,
+ * and the mouse wheel stopped short of a corner or a door the guest was aiming at (client, 18/12).
+ * The near plane is 0.05 m in that mode, so 0.3 m still draws the wall in front of the camera.
+ */
+export const CLOSE_ZOOM_MIN = 0.3;
 /** Ground plane extent, metres. */
 export const GROUND_SIZE = 240;
 /** Shadow map resolution used only on desktop, where shadows are enabled. */

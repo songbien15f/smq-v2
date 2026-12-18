@@ -43,7 +43,7 @@ export const WALL_NAMES: Record<WallSide, string> = {
 
 export const OPENING_NAMES: Record<GuestOpeningKind, string> = {
   roller_door: 'Roller door',
-  pa_door: 'Personal access door 820 mm',
+  pa_door: 'PA door',
   sliding_door: 'Sliding door',
   window: 'Window',
 };

@@ -37,6 +37,8 @@
   --g-focus: var(--g-navy);
   /* The warning dot on a tab: the override's warning line colour, with a dark ring so it reads on white. */
   --g-dot: #c77700;
+  /* A control floating on the 3D model (light scene in both themes): its plate follows the theme. */
+  --g-float: rgba(255, 255, 255, 0.92);
 
   --g-font-fallback: Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
   --g-header-h: 64px;
@@ -61,6 +63,8 @@
     --g-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
     --g-focus: #9db4ea;
     --g-dot: #e8b34b;
+    --g-ok: #4cc38a;
+    --g-float: rgba(19, 28, 51, 0.92);
   }
 }
 :root[data-theme='dark'] .guest-quote {
@@ -79,6 +83,9 @@
   --g-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   --g-focus: #9db4ea;
   --g-dot: #e8b34b;
+  /* 18/12: the light green read 2.8:1 on the dark surface; this one is 8:1, and dark ink sits on it. */
+  --g-ok: #4cc38a;
+  --g-float: rgba(19, 28, 51, 0.92);
 }
 
 /* ------------------------------------------------------------------ base */
@@ -397,7 +404,8 @@
 .g-tab-done .g-tab-num {
   background: var(--g-ok);
   border-color: var(--g-ok);
-  color: #fff;
+  /* --g-surface, not #fff: the fill (heading/ok) turns pale in dark mode (18/12). */
+  color: var(--g-surface);
 }
 .g-tab-num .g-icon {
   width: 16px;
@@ -1657,12 +1665,14 @@
 .g-stage-btn-navy {
   border-color: var(--g-heading);
   background: var(--g-heading);
-  color: #fff;
+  /* --g-surface, not #fff: the fill (heading/ok) turns pale in dark mode (18/12). */
+  color: var(--g-surface);
 }
 .g-stage-btn-navy:hover,
 .g-stage-btn-navy:focus-visible {
   background: var(--g-heading);
-  color: #fff;
+  /* --g-surface, not #fff: the fill (heading/ok) turns pale in dark mode (18/12). */
+  color: var(--g-surface);
   filter: brightness(1.12);
 }
 .g-stage-btn .g-icon {
@@ -2152,6 +2162,92 @@
 }
 .g-opening-head .g-icon-btn {
   margin-left: auto;
+  flex: none;
+}
+/* Fold one card, or all of them (18/12): the head is the toggle; folded, it keeps wall and spot in one line. */
+.g-opening-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  margin: -4px 0 -4px -4px;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .g-opening-toggle:hover {
+    background: var(--g-surface-2);
+  }
+}
+.g-opening-toggle:focus-visible {
+  outline: 3px solid var(--g-focus);
+  outline-offset: 2px;
+}
+.g-opening-chev {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  transition: transform 0.15s ease;
+}
+.g-opening[data-folded] .g-opening-chev {
+  transform: rotate(-90deg);
+}
+.g-opening-where {
+  flex-basis: 100%;
+  padding-left: 26px;
+  font-size: 13px;
+  color: var(--g-ink-soft);
+}
+.g-opening-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.g-opening-body[hidden] {
+  display: none;
+}
+.g-opening[data-folded] {
+  gap: 0;
+  padding-block: 8px;
+}
+.g-openings-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+.g-openings-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--g-ink-soft);
+}
+.g-fold-all {
+  gap: 4px;
+}
+.g-fold-all svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.15s ease;
+}
+.g-fold-all[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-opening-chev,
+  .g-fold-all svg {
+    transition: none;
+  }
 }
 .g-colours {
   display: flex;
@@ -2681,7 +2777,8 @@
   margin-bottom: 4px;
   border-radius: 999px;
   background: var(--g-ok);
-  color: #fff;
+  /* --g-surface, not #fff: the fill (heading/ok) turns pale in dark mode (18/12). */
+  color: var(--g-surface);
 }
 .g-confirm-tick .g-icon {
   width: 32px;
@@ -2818,6 +2915,9 @@
   margin: 0;
   font-size: 14px;
   color: var(--g-ink-soft);
+}
+.g-contact-clear {
+  font-size: 14px;
 }
 /* The fixed +61 sits inside the field's border, so a guest types only the national number. */
 /*
@@ -3109,7 +3209,8 @@
   padding: 4px 8px;
   border-radius: 6px;
   background: var(--g-heading);
-  color: #fff;
+  /* The page surface, not #fff: in dark mode --g-heading turns pale blue and white text vanished on it (18/12). */
+  color: var(--g-surface);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -3534,7 +3635,8 @@
   height: 32px;
   border-radius: 9px;
   background: var(--g-heading);
-  color: #fff;
+  /* --g-surface, not #fff: the fill (heading/ok) turns pale in dark mode (18/12). */
+  color: var(--g-surface);
   font-family: var(--g-font-display), var(--g-font-fallback);
   font-weight: 800;
   font-size: 15px;
@@ -3558,7 +3660,8 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--g-heading);
-  color: #fff;
+  /* --g-surface, not #fff: the fill (heading/ok) turns pale in dark mode (18/12). */
+  color: var(--g-surface);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -3779,7 +3882,8 @@
   border: 2px solid var(--g-surface);
   border-radius: 999px;
   background: var(--g-heading);
-  color: #fff;
+  /* --g-surface, not #fff: the fill (heading/ok) turns pale in dark mode (18/12). */
+  color: var(--g-surface);
   font-family: var(--g-font-fallback);
   font-size: 11.5px;
   font-weight: 800;
@@ -4740,6 +4844,10 @@
   top: var(--g-float-gap, 8px);
   right: var(--g-float-r, 8px);
 }
+/* Show / hide the sheet beside the model: drawn only on a phone held sideways (18/12). */
+.g-sheet-toggle {
+  display: none;
+}
 
 @media (max-width: 479px) {
   .g-stage-tools .g-stage-btn {
@@ -4890,3 +4998,646 @@
   }
 }
 
+
+/* ================================================================== phone app frame (plan guest-mobile-app, 17/12)
+
+   Below 768 px, and on a phone held sideways, the Guest page is drawn as an app: one 56 px bar on top
+   (back · title · step N of 3 · progress · ⋮), the step's content, and the step's one main button
+   pinned in a white dock at the bottom. The site header, the step tabs, the heading and the footer
+   give way to it. On ② the 3D model fills the screen between the bar and the dock, and the design
+   groups are a sheet that peeks with its tabs and rises when a tab is pressed. Sideways, the left 62%
+   is the model (②) or an introduction / the design's name (① ③) and the right column is the app.
+   Desktop and iPad (≥ 1024, or taller than 499 px sideways) are unchanged. */
+
+.g-app {
+  display: contents;
+  --g-appbar-h: 56px;
+  --g-dock-h: calc(70px + env(safe-area-inset-bottom));
+  --g-land-w: 62vw;
+}
+.g-appbar,
+.g-land-art,
+.g-sheet-grip,
+.g-sheet-ai {
+  display: none;
+}
+.g-sheet-tabs {
+  display: contents;
+}
+
+@media (max-width: 767px), (max-height: 499px) and (orientation: landscape) and (max-width: 1023px) {
+  /* One wording in the app frame, portrait and landscape alike: "Continue to Build", as on the step bars. */
+  .g-app .g-wide-only {
+    display: none;
+  }
+  .g-app .g-narrow-only {
+    display: inline;
+  }
+  .g-app > .g-header,
+  .g-app .g-tabbar,
+  .g-app .g-footer,
+  .g-app .g-panel > .g-panel-lead,
+  .g-app .g-mbar-spacer,
+  .g-app .g-ai-dock {
+    display: none;
+  }
+  /* The heading stays for screen readers and keeps the focus a step change moves to it. */
+  .g-app .g-panel-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* ---- the bar */
+  .g-appbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--g-appbar-h);
+    padding: 0 6px 0 4px;
+    background: var(--g-surface);
+    border-bottom: 1px solid var(--g-line);
+  }
+  .g-appbar-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--g-heading);
+    cursor: pointer;
+  }
+  .g-appbar-icon .g-icon {
+    width: 22px;
+    height: 22px;
+  }
+  button.g-appbar-icon:hover,
+  button.g-appbar-icon:focus-visible {
+    background: var(--g-surface-2);
+  }
+  .g-appbar-icon:focus-visible {
+    outline: 3px solid var(--g-focus);
+    outline-offset: -3px;
+  }
+  .g-appbar-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .g-appbar-title {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 16px;
+    font-weight: 800;
+    line-height: 1.2;
+    color: var(--g-heading);
+    font-variant-numeric: tabular-nums;
+  }
+  .g-appbar-sub {
+    margin: 1px 0 0;
+    font-size: 12px;
+    line-height: 1.2;
+    color: var(--g-ink-soft);    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* The app column is phone-narrow in either orientation: the summary stacks each label over its value. */
+  .g-app .g-sum-row,
+  .g-app .g-sum-compact .g-sum-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .g-app .g-sum dt {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .g-app .g-sum dd:not(.g-sum-edit) {
+    grid-column: 1;
+    grid-row: 2;
+    padding-top: 0;
+  }
+  .g-app .g-sum-edit {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .g-appbar-steps {
+    flex: none;
+    display: flex;
+    gap: 4px;
+  }
+  .g-appbar-step {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    position: relative;
+  }
+  /* 24 px to press, a 5 px bar to see. */
+  .g-appbar-step::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 5px;
+    margin-top: -2.5px;
+    border-radius: 999px;
+    background: var(--g-line);
+  }
+  .g-appbar-step[data-state='done']::before {
+    background: var(--g-navy);
+  }
+  .g-appbar-step[data-state='current']::before {
+    background: var(--g-red);
+  }
+  .g-appbar-step:focus-visible {
+    outline: 3px solid var(--g-focus);
+    outline-offset: 1px;
+    border-radius: 4px;
+  }
+  .g-appbar-more {
+    position: relative;
+    flex: none;
+  }
+  .g-appbar-menu {
+    min-width: 220px;
+  }
+  .g-appbar-menu-note {
+    padding: 8px 16px 6px;
+    border-top: 1px solid var(--g-line);
+    font-size: 12px;
+    color: var(--g-ink-mute);
+  }
+
+  /* ---- content between the bar and the dock */
+  .g-app .g-main {
+    padding: 12px 0 calc(var(--g-dock-h) + 16px);
+  }
+  .g-app .g-hero {
+    margin-bottom: 16px;
+  }
+  .g-app .g-hero h1 {
+    font-size: 28px;
+    margin-bottom: 10px;
+  }
+  .g-app .g-hero-checks {
+    gap: 6px 14px;
+    font-size: 14px;
+  }
+  .g-app .g-start {
+    gap: 20px;
+  }
+  .g-app .g-start-section + .g-start-section {
+    padding-top: 20px;
+  }
+
+  /* ---- the dock: each step's own main button, pinned (① and ③ move their row; ② draws one) */
+  .g-app .g-start-next,
+  .g-app .g-send-actions,
+  .g-app .g-mbar.g-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: var(--g-surface);
+    color: var(--g-ink);
+    border-top: 1px solid var(--g-line);
+    box-shadow: 0 -6px 20px rgba(11, 29, 77, 0.1);
+    --g-focus: var(--g-link);
+    transition: transform 150ms ease-out, visibility 150ms;
+  }
+  .g-app .g-mbar.g-dock {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .g-app .g-start-next > .g-btn,
+  .g-app .g-send-actions > .g-btn,
+  .g-app .g-dock-main {
+    width: 100%;
+    min-height: 50px;
+    justify-content: center;
+    font-size: 16.5px;
+    border-radius: 12px;
+  }
+  .g-app .g-dock-main {
+    flex: 1;
+    width: auto;
+  }
+  .g-app .g-start-next .g-hint,
+  .g-app .g-send-actions .g-hint {
+    margin: 0;
+    font-size: 13px;
+  }
+  .g-dock-list {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 50px;
+    height: 50px;
+    border: 1.5px solid var(--g-line);
+    border-radius: 12px;
+    background: var(--g-surface);
+    color: var(--g-heading);
+    cursor: pointer;
+  }
+  .g-dock-list[aria-expanded='true'] {
+    border-color: var(--g-heading);
+    background: var(--g-surface-2);
+  }
+  .g-dock-list:focus-visible {
+    outline: 3px solid var(--g-focus);
+    outline-offset: 2px;
+  }
+  .g-app .g-dock-pop {
+    top: auto;
+    bottom: calc(100% + 8px);
+    left: 12px;
+    right: auto;
+    width: min(440px, calc(100% - 24px));
+    max-height: min(60dvh, 520px);
+  }
+  /* ③: the reason Send is not ready already says what the line under it would; the rest stay small. */
+  .g-app .g-send-reason ~ .g-hint {
+    display: none;
+  }
+  .g-app .g-send-actions .g-send-btn ~ .g-hint {
+    font-size: 12px;
+    color: var(--g-ink-mute);
+  }
+  .g-app[data-step='send'] .g-main {
+    padding-bottom: calc(var(--g-dock-h) + 64px);
+  }
+  /* The soft keyboard is up: the dock steps aside so it never sits on the field being typed in. */
+  .g-app[data-kb='open'] .g-start-next,
+  .g-app[data-kb='open'] .g-send-actions,
+  .g-app[data-kb='open'] .g-mbar.g-dock {
+    transform: translateY(110%);
+    visibility: hidden;
+  }
+
+  /* ---- ② Build: the model fills the screen, the groups are a sheet under it */
+  .g-app[data-step='design'] .g-main {
+    padding: 0;
+  }
+  .g-app[data-step='design'] .g-container {
+    padding: 0;
+  }
+  .g-app .g-design {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    height: calc(100dvh - var(--g-appbar-h) - var(--g-dock-h));
+  }
+  .g-app .g-design-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  .g-app .g-stage {
+    position: relative;
+    flex: 1;
+    height: auto;
+    min-height: 0;
+    gap: 0;
+  }
+  .g-app .g-design .g-stage-view,
+  .g-app .g-design .g-stage-view:has(> .g-plan) {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  /* The 2D/3D switch and the view tools float on the model's top edge. */
+  .g-app .g-stage-tabs {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 3;
+    max-width: calc(100% - 64px);
+    background: var(--g-float);
+    box-shadow: 0 2px 8px rgba(11, 29, 77, 0.12);
+  }
+  .g-app #g-tools-btn,
+  .g-app .g-scrim-tools {
+    display: none;
+  }
+  .g-app .g-stage-foot {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 22px;
+    z-index: 3;
+    pointer-events: none;
+  }
+  .g-app .g-stage-foot > * {
+    pointer-events: auto;
+  }
+  /* Landscape is wider than 767 px, so it missed the phone rule above: the chip row grew to the opened
+     check list's longest sentence and ran under the tools sheet (18/12). Same fix, both orientations. */
+  .g-app .g-stage-foot {
+    flex-wrap: wrap;
+  }
+  .g-app .g-stage-foot > .g-stage-chips {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  /* The tools come first in the markup (the keyboard order of every other layout); the sheet is drawn
+     under the model all the same. */
+  .g-app .g-design-controls {
+    order: 2;
+    position: relative;
+    top: auto;
+    bottom: auto;
+    left: auto;
+    z-index: 4;
+    flex: none;
+    width: auto;
+    max-height: none;
+    margin-top: -14px;
+    padding: 0 12px;
+    border-radius: 18px 18px 0 0;
+    background: var(--g-surface);
+    box-shadow: 0 -8px 24px rgba(11, 29, 77, 0.14);
+    transform: none;
+    transition: none;
+    overflow: visible;
+  }
+  .g-app .g-controls-head {
+    display: none;
+  }
+  .g-app .g-sheet-grip {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    padding: 8px 0 6px;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .g-app .g-sheet-grip span {
+    width: 44px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--g-line);
+  }
+  .g-app .g-sheet-grip:focus-visible {
+    outline: 3px solid var(--g-focus);
+    outline-offset: -3px;
+    border-radius: 10px;
+  }
+  .g-app .g-sheet-tabs {
+    display: flex;
+    gap: 6px;
+    padding-bottom: 10px;
+  }
+  .g-app .g-sheet-tabs .g-grouptabs {
+    flex: 1;
+    flex-wrap: nowrap;
+    padding: 0;
+  }
+  .g-app .g-grouptab {
+    min-height: 44px;
+    padding: 0 8px;
+  }
+  .g-app .g-sheet-ai {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .g-app .g-sheet-ai .g-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .g-app .g-design[data-left='closed'] .g-controls-body {
+    display: none;
+  }
+  .g-app .g-design[data-left='open'] .g-controls-body {
+    max-height: 46dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 12px;
+  }
+}
+
+/* Sideways phone: two columns. */
+@media (max-height: 499px) and (orientation: landscape) and (max-width: 1023px) {
+  .g-app {
+    --g-appbar-h: 48px;
+    --g-dock-h: calc(64px + env(safe-area-inset-bottom));
+  }
+  .g-app .g-main,
+  .g-app .g-appbar {
+    margin-left: var(--g-land-w);
+  }
+  .g-app .g-start-next,
+  .g-app .g-send-actions,
+  .g-app .g-mbar.g-dock {
+    left: var(--g-land-w);
+    padding-top: 8px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+  .g-app .g-start-next > .g-btn,
+  .g-app .g-send-actions > .g-btn,
+  .g-app .g-dock-main {
+    min-height: 46px;
+  }
+  .g-app .g-hero {
+    display: none;
+  }
+  .g-land-art {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 20;
+    width: var(--g-land-w);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px 28px 24px max(28px, env(safe-area-inset-left));
+    background: var(--g-navy);
+    color: #fff;
+  }
+  .g-land-art-title {
+    margin: 0;
+    max-width: 18ch;
+    font-size: 28px;
+    line-height: 1.1;
+    font-weight: 800;
+  }
+  .g-land-art-kicker {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.75);
+  }
+  .g-land-art-note {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.85);
+  }
+  .g-land-art .g-hero-checks {
+    color: #fff;
+  }
+  .g-land-art .g-hero-checks .g-icon {
+    color: #8fe0b5;
+  }
+
+  /* ② sideways: the model is the left column, the sheet is the right column and always open. */
+  .g-app .g-design {
+    display: block;
+    height: auto;
+  }
+  .g-app .g-design-stage {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 20;
+    width: var(--g-land-w);
+    padding-left: env(safe-area-inset-left);
+    background: var(--g-surface);
+  }
+  .g-app .g-design-controls {
+    margin-top: 0;
+    padding: 8px 12px 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .g-app .g-sheet-grip {
+    display: none;
+  }
+  .g-app .g-design[data-left] .g-controls-body {
+    display: block;
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* 18/12: the 3D toolbar is one row on an iPhone SE (667 × 375) too. It needed 355 px of a 350 px slot. */
+  .g-app .g-stage-tabs,
+  .g-app .g-stage-tools,
+  .g-app .g-stage-tools-list {
+    gap: 2px;
+  }
+
+  /* 18/12: the sheet can be put away so the model has the whole screen; a button under full screen
+     puts it away and brings it back. The bar, the sheet and the dock go together. */
+  .g-app[data-step='design'] .g-stage-view > .g-sheet-toggle {
+    display: inline-flex;
+    position: absolute;
+    top: calc(var(--g-float-gap, 8px) + 52px);
+    right: var(--g-float-r, 8px);
+    z-index: 2;
+    justify-content: center;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 12px;
+    box-shadow: 0 6px 18px rgba(11, 29, 77, 0.12);
+  }
+  .g-sheet-toggle .g-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .g-app[data-step='design'][data-sheet='hidden'] .g-appbar,
+  .g-app[data-step='design'][data-sheet='hidden'] .g-mbar.g-dock {
+    display: none;
+  }
+  /* `visibility`, not `display`: the model lives inside the main column, so it stays drawn. */
+  /* 18/12: the hidden sheet must not leave the page scrolling — its height kept a 1.8k px page and,
+     where scrollbars take room (desktop Chrome, DevTools), a scrollbar the stage slid under. */
+  .g-app[data-step='design'][data-sheet='hidden'] .g-main {
+    visibility: hidden;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+  /* `right: 0`, not `width: 100vw`: 100vw counts the scrollbar, so the buttons on the right sat under it. */
+  .g-app[data-step='design'][data-sheet='hidden'] .g-design-stage {
+    visibility: visible;
+    right: 0;
+    width: auto;
+    padding-right: env(safe-area-inset-right);
+  }
+}
+
+/*
+ * ① "Continue" with something missing (18/12): the first missing answer is scrolled to and shaken once
+ * with a red ring, so the guest sees what is left. Reduced motion keeps the ring and drops the shake.
+ */
+.g-attention {
+  border-radius: 12px;
+  animation: g-attention 900ms ease-out;
+}
+@keyframes g-attention {
+  0% {
+    box-shadow: 0 0 0 0 rgba(196, 35, 43, 0.6);
+    transform: none;
+  }
+  12%,
+  44%,
+  76% {
+    transform: translateX(-5px);
+  }
+  28%,
+  60% {
+    transform: translateX(5px);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgba(196, 35, 43, 0);
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-attention {
+    animation: g-attention-calm 900ms ease-out;
+  }
+  @keyframes g-attention-calm {
+    0%,
+    60% {
+      box-shadow: 0 0 0 3px rgba(196, 35, 43, 0.7);
+    }
+    100% {
+      box-shadow: 0 0 0 3px rgba(196, 35, 43, 0);
+    }
+  }
+}
+
+/* ① "Where will it be built?" is shown before a building is picked, locked until then (18/12). */
+.g-fieldset-plain { border: 0; margin: 0; padding: 0; min-width: 0; }
+.g-start-section.is-locked .g-fieldset-plain { opacity: 0.55; pointer-events: none; }
+.g-section-hint { margin: 0 0 8px; font-size: 0.875rem; color: var(--g-ink-soft); }
+
+/* Roller door "Custom" size: two mm boxes side by side under the chips (18/12). */
+.g-custom-size { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 4px 0 12px; }
+.g-custom-size .g-field { margin: 0; min-width: 0; }
+.g-custom-size .g-input { width: 100%; min-width: 0; }
+.g-custom-size > p { grid-column: 1 / -1; margin: 0; }
+.g-custom-size-hint { font-size: 13px; color: var(--g-ink-soft); }

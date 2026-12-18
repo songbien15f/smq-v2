@@ -30,6 +30,7 @@ import {
   cameraFrameFor,
   FOV,
   GROUND_SIZE,
+  CLOSE_ZOOM_MIN,
   POLAR_EPSILON,
   SHADOW_MAP_SIZE,
   viewFrameFor,
@@ -136,6 +137,7 @@ function QaCamera({ controls }: { controls: React.RefObject<OrbitControlsHandle 
     if (process.env.NODE_ENV === 'production') return undefined;
     const host = window as unknown as {
       __sqQaCamera?: (position: [number, number, number], target: [number, number, number]) => void;
+      __sqQaCameraRead?: () => { position: number[]; target: number[]; distance: number } | null;
     };
     host.__sqQaCamera = (position, target) => {
       camera.position.set(position[0], position[1], position[2]);
@@ -148,8 +150,19 @@ function QaCamera({ controls }: { controls: React.RefObject<OrbitControlsHandle 
       }
       invalidate();
     };
+    // The reading side, so a script can tell where a wheel or a drag left the camera (18/12).
+    host.__sqQaCameraRead = () => {
+      const orbit = controls.current;
+      if (orbit === null) return null;
+      return {
+        position: camera.position.toArray(),
+        target: orbit.target.toArray(),
+        distance: camera.position.distanceTo(orbit.target),
+      };
+    };
     return () => {
       delete host.__sqQaCamera;
+      delete host.__sqQaCameraRead;
     };
   }, [camera, controls, invalidate]);
 
@@ -234,7 +247,7 @@ export interface ShedViewerProps {
    */
   ribbedWalls?: boolean;
   /**
-   * Guest: allow the orbit down to 1.5 m, zoom at the cursor, and orbit below the ground to look up
+   * Guest: allow the orbit down to `CLOSE_ZOOM_MIN` (0.3 m), zoom at the cursor, and orbit below the ground to look up
    * at the building from underneath (17/12). Default false keeps the editor's limits exactly as they
    * were: the eye stops at the ground.
    */
@@ -478,7 +491,7 @@ export function ShedViewer({
           enableDamping
           dampingFactor={0.08}
           target={frame.target}
-          minDistance={closeZoom ? 1.5 : Math.max(4, frame.extent * 0.35)}
+          minDistance={closeZoom ? CLOSE_ZOOM_MIN : Math.max(4, frame.extent * 0.35)}
           maxDistance={maxDistance}
           zoomToCursor={closeZoom}
           onChange={closeZoom ? clampCamera : undefined}

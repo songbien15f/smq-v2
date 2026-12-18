@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import {
   addBay,
   applyGuestOps,
+  GUEST_ROLLER_CUSTOM,
   guestLengthMm,
   guestOffsetInBay,
   sideWallBayNeededMm,
@@ -47,7 +48,7 @@ import {
 import { updateDesign } from '../store';
 import { clearDesignAlert, showDesignAlert } from '../designAlert';
 import type { ToolsGroupId } from '../panels';
-import { IconLock, IconMinus, IconPlus, IconTrash } from './icons';
+import { IconChevronDown, IconLock, IconMinus, IconPlus, IconTrash } from './icons';
 import { SwatchGrid } from './SwatchGrid';
 
 /**
@@ -565,6 +566,27 @@ function OpeningControls({ design, type }: { design: GuestDesignInput; type: Gue
   const seen = new Map<GuestOpeningKind, number>();
   // "+" is the guest choosing for themself (05/12): a small form for size, wall and spot, no AI.
   const [adding, setAdding] = useState<GuestOpeningKind | null>(null);
+  /*
+   * Folded cards, by name ("Roller door 1"): each card folds to one line, and one link folds them all, so a
+   * list of several doors is quick to scan on a phone (18/12). A card added later starts open.
+   */
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const names = (() => {
+    const count = new Map<GuestOpeningKind, number>();
+    return design.openings.map((o) => {
+      const k = (count.get(o.type) ?? 0) + 1;
+      count.set(o.type, k);
+      return `${OPENING_SHORT[o.type]} ${k}`;
+    });
+  })();
+  const allFolded = names.length > 0 && names.every((n) => folded.has(n));
+  const toggle = (name: string) =>
+    setFolded((f) => {
+      const next = new Set(f);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
 
   return (
     <>
@@ -619,6 +641,20 @@ function OpeningControls({ design, type }: { design: GuestDesignInput; type: Gue
         })}
       </ul>
 
+      {design.openings.length < 2 ? null : (
+        <div className="g-openings-bar">
+          <span className="g-openings-count">{design.openings.length} doors &amp; windows</span>
+          <button
+            type="button"
+            className="g-link-btn g-fold-all"
+            aria-expanded={!allFolded}
+            onClick={() => setFolded(allFolded ? new Set() : new Set(names))}
+          >
+            <IconChevronDown />
+            {allFolded ? 'Expand all' : 'Collapse all'}
+          </button>
+        </div>
+      )}
       {design.openings.length === 0 ? null : (
         <ol className="g-openings">
           {design.openings.map((o, i) => {
@@ -627,11 +663,29 @@ function OpeningControls({ design, type }: { design: GuestDesignInput; type: Gue
             const rule = ruleFor(type, o.type);
             const name = `${OPENING_SHORT[o.type]} ${k}`;
             const at = positionOf(design, type, i);
+            const open = !folded.has(name);
+            const bodyId = `g-opening-body-${i}`;
+            const where = `${WALL_NAMES[o.wall]}${at === null ? '' : ` · ${POSITIONS.find((p) => p.id === at)?.label ?? ''}`}`;
             return (
-              <li key={`${o.type}-${i}`} className="g-opening">
+              <li key={`${o.type}-${i}`} className="g-opening" data-folded={open ? undefined : ''}>
                 <div className="g-opening-head">
-                  <span className="g-opening-name">{name}</span>
-                  <span className="g-opening-size">{sizeLabel(o.size)}</span>
+                  <button
+                    type="button"
+                    className="g-opening-toggle"
+                    aria-expanded={open}
+                    aria-controls={bodyId}
+                    onClick={() => toggle(name)}
+                  >
+                    <IconChevronDown className="g-opening-chev" />
+                    <span className="g-opening-name">{name}</span>
+                    <span className="g-opening-size">{sizeLabel(o.size)}</span>
+                    {open ? null : (
+                      <span className="g-opening-where">
+                        {where}
+                        {o.type === 'roller_door' && o.motorised === true ? ' · Motorised' : ''}
+                      </span>
+                    )}
+                  </button>
                   <button
                     type="button"
                     className="g-icon-btn"
@@ -645,7 +699,16 @@ function OpeningControls({ design, type }: { design: GuestDesignInput; type: Gue
                   </button>
                 </div>
 
-                {rule !== undefined && rule.sizes.length > 1 ? (
+                <div id={bodyId} className="g-opening-body" hidden={!open}>
+                {rule !== undefined && o.type === 'roller_door' ? (
+                  <RollerSize
+                    index={i}
+                    name={name}
+                    chips={rule.sizes}
+                    size={o.size}
+                    onSize={(s) => apply(setOpeningSize(design, type, i, s))}
+                  />
+                ) : rule !== undefined && rule.sizes.length > 1 ? (
                   <ChipRadios
                     legend="Size"
                     name={`g-size-${i}`}
@@ -701,11 +764,139 @@ function OpeningControls({ design, type }: { design: GuestDesignInput; type: Gue
                     </span>
                   </label>
                 ) : null}
+                </div>
               </li>
             );
           })}
         </ol>
       )}
+    </>
+  );
+}
+
+/**
+ * A roller door's size: the offered chips plus "Custom" (asked 18/12). Custom opens two boxes in mm,
+ * limited to the book's roller-door range (`GUEST_ROLLER_CUSTOM`); a value is applied on Enter or when
+ * the box loses focus, and one outside the range is said beside the box and not applied.
+ */
+function RollerSize({
+  index,
+  name,
+  chips,
+  size,
+  onSize,
+}: {
+  index: number;
+  name: string;
+  chips: readonly { width: number; height: number }[];
+  size: { width: number; height: number };
+  onSize: (size: { width: number; height: number }) => void;
+}) {
+  const uid = useId();
+  const isChip = chips.some((c) => c.width === size.width && c.height === size.height);
+  const [custom, setCustom] = useState(!isChip);
+  const [draft, setDraft] = useState({ width: String(size.width), height: String(size.height) });
+  const [error, setError] = useState<string | null>(null);
+  // The door changed from elsewhere (a chip, the assistant, undo): the boxes follow it.
+  useEffect(() => {
+    setDraft({ width: String(size.width), height: String(size.height) });
+    setError(null);
+    if (!chips.some((c) => c.width === size.width && c.height === size.height)) setCustom(true);
+  }, [size.width, size.height, chips]);
+
+  const c = GUEST_ROLLER_CUSTOM;
+  const commit = (): void => {
+    const width = Number(draft.width);
+    const height = Number(draft.height);
+    const bad = (v: number, lo: number, hi: number) => !Number.isFinite(v) || v < lo || v > hi || v % c.step !== 0;
+    if (bad(width, c.minWidth, c.maxWidth) || bad(height, c.minHeight, c.maxHeight)) {
+      setError(
+        `Width ${c.minWidth}–${c.maxWidth} mm, height ${c.minHeight}–${c.maxHeight} mm, in ${c.step} mm steps.`,
+      );
+      return;
+    }
+    setError(null);
+    if (width !== size.width || height !== size.height) onSize({ width, height });
+  };
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commit();
+    }
+  };
+  const value = custom ? 'custom' : `${size.width}x${size.height}`;
+
+  return (
+    <>
+      <ChipRadios
+        legend="Size"
+        name={`g-size-${index}`}
+        options={[
+          ...chips.map((s) => ({ id: `${s.width}x${s.height}`, label: sizeLabel(s) })),
+          { id: 'custom', label: 'Custom' },
+        ]}
+        value={value}
+        onPick={(id) => {
+          if (id === 'custom') {
+            setCustom(true);
+            return;
+          }
+          const s = chips.find((x) => `${x.width}x${x.height}` === id);
+          if (s !== undefined) {
+            setCustom(false);
+            onSize(s);
+          }
+        }}
+        ownerName={name}
+      />
+      {custom ? (
+        <div className="g-custom-size" role="group" aria-label={`Custom size of ${name}`}>
+          <div className="g-field">
+            <label className="g-label" htmlFor={`${uid}-w`}>
+              Width (mm)
+            </label>
+            <input
+              id={`${uid}-w`}
+              className="g-input"
+              type="number"
+              inputMode="numeric"
+              min={c.minWidth}
+              max={c.maxWidth}
+              step={c.step}
+              value={draft.width}
+              aria-invalid={error !== null}
+              aria-describedby={`${uid}-hint`}
+              onChange={(e) => setDraft((d) => ({ ...d, width: e.target.value }))}
+              onBlur={commit}
+              onKeyDown={onKey}
+            />
+          </div>
+          <div className="g-field">
+            <label className="g-label" htmlFor={`${uid}-h`}>
+              Height (mm)
+            </label>
+            <input
+              id={`${uid}-h`}
+              className="g-input"
+              type="number"
+              inputMode="numeric"
+              min={c.minHeight}
+              max={c.maxHeight}
+              step={c.step}
+              value={draft.height}
+              aria-invalid={error !== null}
+              aria-describedby={`${uid}-hint`}
+              onChange={(e) => setDraft((d) => ({ ...d, height: e.target.value }))}
+              onBlur={commit}
+              onKeyDown={onKey}
+            />
+          </div>
+          <p id={`${uid}-hint`} className={error === null ? 'g-custom-size-hint' : 'g-field-error'} role={error === null ? undefined : 'alert'}>
+            {error ??
+              `Any size ${c.minWidth}–${c.maxWidth} wide × ${c.minHeight}–${c.maxHeight} high. Press Enter to apply.`}
+          </p>
+        </div>
+      ) : null}
     </>
   );
 }

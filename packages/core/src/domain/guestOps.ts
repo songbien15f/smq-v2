@@ -42,6 +42,7 @@ import {
   type GuestSite,
   type GuestSlab,
   type GuestBuildingTypeSpec,
+  guestOpeningSizeAllowed,
 } from './guest';
 import { sideWallBayNeededMm } from './placementRules';
 import type { WallSide } from './types';
@@ -293,7 +294,7 @@ export function applyGuestOps(
           fail(index, `This building does not take a ${kindName(op.kind)}.`);
           return;
         }
-        if (!sizes.some((s) => s.width === op.size.width && s.height === op.size.height)) {
+        if (!guestOpeningSizeAllowed(op.kind, sizes, op.size)) {
           fail(index, `That ${kindName(op.kind)} size is not one of the offered sizes.`);
           return;
         }
@@ -393,7 +394,7 @@ export function applyGuestOps(
           return;
         }
         const sizes = allowedSizes(type, opening.type);
-        if (sizes === null || !sizes.some((s) => s.width === op.size.width && s.height === op.size.height)) {
+        if (sizes === null || !guestOpeningSizeAllowed(opening.type, sizes, op.size)) {
           fail(index, `That ${kindName(opening.type)} size is not one of the offered sizes.`);
           return;
         }
