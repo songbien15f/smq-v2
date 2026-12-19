@@ -20,6 +20,8 @@ import {
   EAVE_GABLE,
   EAVE_SIDE,
   FLASHING_THICK,
+  FLASHING_GAP,
+  roofUndersideY,
   endWallColumnParts,
   endWallColumnPositions,
   COLUMN_FLANGE,
@@ -29,6 +31,8 @@ import {
   FRAME_Z_INSET,
   frameParts,
   rafterLines,
+  PURLIN_DEPTH,
+  PURLIN_CLEAR,
   gableEndParts,
   GUTTER_BACK_GAP,
   GUTTER_BACK_HEIGHT,
@@ -154,14 +158,20 @@ describe('barge flashing', () => {
    */
   it('runs four raking pieces on a gable, matching the bill', () => {
     // `docs/KNOWN-DEVIATIONS.md` row 58: four sloped pieces on a gable (`TopHatQuote.cs:1861`).
-    const parts = bargeParts(shed(), roofGeometry(shed()));
+    // Since 19/12 a gable piece is drawn as its roof leg plus its hanging leg (`-drop`), mitred at
+    // the apex: still one piece of the bill each.
+    const all = bargeParts(shed(), roofGeometry(shed()));
+    const parts = all.filter((part) => !part.kind.endsWith('-drop'));
     expect(parts).toHaveLength(4);
-    for (const part of parts) {
+    expect(all).toHaveLength(8);
+    for (const part of all) {
       expect(part.kind.startsWith('barge-'), part.kind).toBe(true);
       expect(part.outline?.length, part.kind).toBeGreaterThan(0);
-      expect(part.size?.[0]).toBeCloseTo(BARGE_FACE, 6);
-      expect(part.size?.[1]).toBeCloseTo(BARGE_DROP, 6);
       expect(part.color).toBe(shed().colors.barge);
+    }
+    for (const part of parts) {
+      expect(part.size?.[0]).toBeCloseTo(BARGE_FACE - FLASHING_THICK, 6);
+      expect(all.some((p) => p.kind === `${part.kind}-drop`), part.kind).toBe(true);
     }
   });
 
@@ -184,21 +194,26 @@ describe('barge flashing', () => {
     const s = shed();
     for (const part of bargeParts(s, roofGeometry(s))) {
       const z = part.position[2];
+      if (part.kind.endsWith('-drop')) {
+        // The hanging leg is the plate outside the roof's end.
+        if (part.kind.includes('-front')) expect(z).toBeLessThan(-EAVE_GABLE);
+        else expect(z).toBeGreaterThan(s.length + EAVE_GABLE);
+        continue;
+      }
       // The section's box centre is inboard of the hanging leg, which is outside the roof edge.
       if (part.kind.endsWith('-front')) expect(z).toBeLessThan(BARGE_FACE);
       else expect(z).toBeGreaterThan(s.length - BARGE_FACE);
     }
   });
 
-  it('stops at the gutter\'s outer face rather than drawing through it', () => {
-    // The low end of each run lands `BARGE_GUTTER_CLEAR` inside the gutter's outer face, never past it.
+  it('ends where the roof sheet ends, not out at the gutter (feedback 4_DUY, 19/12)', () => {
+    // The section's box reaches a little past its run; the run itself stops at the sheet's edge.
     const s = shed();
     const roof = roofGeometry(s);
-    const outer = -(GUTTER_BACK_GAP + GUTTER_WIDTH);
-    for (const part of bargeParts(s, roof)) {
+    for (const part of bargeParts(s, roof).filter((p) => !p.kind.endsWith('-drop'))) {
       const half = ((part.size?.[2] ?? 0) / 2) * Math.cos(roof.slopeAngle);
       const low = part.kind.includes('-left-') ? part.position[0] - half : s.span - (part.position[0] + half);
-      expect(low, part.kind).toBeGreaterThan(outer - BARGE_FACE);
+      expect(low, part.kind).toBeGreaterThan(-EAVE_SIDE - BARGE_FACE);
       expect(low, part.kind).toBeLessThan(0);
     }
   });
@@ -418,7 +433,11 @@ describe('corner trim', () => {
       expect(part.color).toBe(s.colors.barge);
       // A vertical member: its run is size[2], along world y. The sheet laps 50 below the slab's top.
       expect(part.position[1] - (part.size?.[2] ?? 0) / 2).toBeCloseTo(-WALL_SKIRT, 0);
-      expect(part.position[1] + (part.size?.[2] ?? 0) / 2).toBeCloseTo(s.height, 0);
+      // …and stops just under the roof sheet's underside, never through it (4_DUY 8 ý 3, 19/12).
+      const top = part.position[1] + (part.size?.[2] ?? 0) / 2;
+      expect(top).toBeLessThan(s.height);
+      expect(top).toBeLessThanOrEqual(roofUndersideY(s, part.position[0]) - FLASHING_GAP + 1e-6);
+      expect(top).toBeGreaterThan(s.height - 60);
     }
   });
 });
@@ -836,11 +855,16 @@ describe('frame', () => {
     const purlins = purlinAndGirtParts(s, { purlinRows: 3, purlinSpanMm: 900, girtRows: 0, girtSpanMm: 1200 }).filter(
       (part) => part.kind === 'purlin',
     );
-    const dx = 150 * Math.cos((s.roofPitchDeg * Math.PI) / 180);
-    const xs = purlins.map((p) => Math.round(p.position[0]));
-    expect(xs).toContain(Math.round(s.span / 2 - dx));
-    expect(xs).toContain(Math.round(s.span / 2 + dx));
-    expect(xs).not.toContain(Math.round(s.span / 2));
+    const pitch = (s.roofPitchDeg * Math.PI) / 180;
+    const dx = 150 * Math.cos(pitch);
+    // A purlin leans with its slope (4_DUY item 10), so its centre sits half its depth up the normal
+    // from the foot on the rafter: back that out to get the row's plan x.
+    const lean = (PURLIN_DEPTH / 2) * Math.sin(pitch);
+    const xs = purlins.map((p) => Math.round(p.position[0] + (p.position[0] < s.span / 2 ? lean : -lean)));
+    const near = (x: number) => xs.some((v) => Math.abs(v - x) <= 1);
+    expect(near(s.span / 2 - dx)).toBe(true);
+    expect(near(s.span / 2 + dx)).toBe(true);
+    expect(near(s.span / 2)).toBe(false);
   });
 });
 
@@ -1257,11 +1281,13 @@ describe('structureParts', () => {
     // (a) On the rafter, under the sheet.
     const purlins = parts.filter((p) => p.kind === 'purlin');
     expect(purlins.length).toBe(6);
+    const cos = Math.cos(Math.atan(tan));
     for (const p of purlins) {
       const [x, y] = p.position;
-      const half = (p.size?.[1] ?? 0) / 2;
-      expect(Math.abs(y - half - rafter.top(x))).toBeLessThan(1);
-      expect(y + half).toBeLessThanOrEqual(sheetUnder(x) + 1);
+      // The top-hat leans with the roof (4_DUY item 10): measured square to the slope, its centre is
+      // half its depth above the rafter's top and its crown keeps PURLIN_CLEAR under the sheet.
+      expect(Math.abs((y - rafter.top(x)) * cos - PURLIN_DEPTH / 2 - 0.5)).toBeLessThan(1);
+      expect((sheetUnder(x) - y) * cos).toBeGreaterThanOrEqual(PURLIN_DEPTH / 2 + PURLIN_CLEAR - 1.5);
     }
 
     // (b) Outside the columns, never on the slab.

@@ -38,7 +38,9 @@ import {
   type WallSide,
 } from '@sq/core/domain';
 import {
+  hasRidge,
   openingParts,
+  roofUndersideY,
   structureParts,
   wallHasCladding,
   type OpeningPart,
@@ -198,8 +200,12 @@ export function buildOptionMeshes(shed: DimensionedShed): OptionMesh[] {
  * clockwise, i.e. opposite the outline, which is what makes ExtrudeGeometry cut
  * it out rather than ignore it.
  */
-export function buildWallShape(wall: WallGeometry, sheet: WallSheet = PLAIN_SHEET): THREE.Shape {
-  const { outline, holes } = sheetOutline(wall, sheet);
+export function buildWallShape(
+  wall: WallGeometry,
+  sheet: WallSheet = PLAIN_SHEET,
+  ceiling?: SheetCeiling,
+): THREE.Shape {
+  const { outline, holes } = sheetOutline(wall, sheet, ceiling);
   const shape = new THREE.Shape();
   const [first, ...rest] = outline;
   shape.moveTo(first![0], first![1]);
@@ -231,20 +237,106 @@ export interface WallSheet {
 }
 const PLAIN_SHEET: WallSheet = { skirt: 0, extend: 0 };
 
-/** The sheet's outline and holes for a wall, in wall-local mm; a hole at the floor runs down through the skirt. */
-function sheetOutline(wall: WallGeometry, { skirt, extend }: WallSheet) {
-  const outline: Array<[number, number]> = [
-    [-extend, -skirt],
-    [wall.width + extend, -skirt],
-    [wall.width + extend, wall.height],
-    [-extend, wall.height],
-  ];
+/**
+ * The roof sheet's underside over a wall, in that wall's local `u` (mm): the line a wall or gable sheet
+ * must stop under (`roofUndersideY`). `kinks` are the `u`s where the line bends (a gable's ridge, a
+ * skillion's high wall), so an outline built from them follows it exactly.
+ */
+export interface SheetCeiling {
+  at: (u: number) => number;
+  kinks: number[];
+}
+
+/**
+ * The ceiling over one wall's sheet (feedback 4_DUY, 19/12). A side wall is cut level, at the lowest
+ * point of the underside across the sheet's own thickness; an end wall and its gable follow the
+ * slope. A skillion's gable holds the underside's height over the high wall's thickness, so that
+ * corner stays closed.
+ */
+export function sheetCeiling(shed: DimensionedShed, side: WallSide): SheetCeiling {
+  const under = (x: number) => roofUndersideY(shed, x);
+  if (side === 'left') {
+    const level = Math.min(under(0), under(-WALL_SHEET_DEPTH));
+    return { at: () => level, kinks: [] };
+  }
+  if (side === 'right') {
+    const level = Math.min(under(shed.span), under(shed.span + WALL_SHEET_DEPTH));
+    return { at: () => level, kinks: [] };
+  }
+  const ridge = hasRidge(shed);
+  const bend = ridge ? shed.span / 2 : shed.span;
+  const eff = (x: number) => (ridge ? under(x) : under(Math.min(x, shed.span)));
+  // The front wall's u is world x; the back wall is turned half round about x = span.
+  const toX = (u: number) => (side === 'front' ? u : shed.span - u);
+  return { at: (u) => eff(toX(u)), kinks: [side === 'front' ? bend : shed.span - bend] };
+}
+
+/** The `u`s an edge from `a` to `b` must pass through: its ends, the ceiling's kinks and where it crosses `level`. */
+function ceilingStops(a: number, b: number, ceiling: SheetCeiling, level: number): number[] {
+  const us = [a, b, ...ceiling.kinks.filter((k) => k > a && k < b)].sort((p, q) => p - q);
+  const stops: number[] = [];
+  for (let i = 0; i < us.length; i += 1) {
+    const u0 = us[i]!;
+    stops.push(u0);
+    const u1 = us[i + 1];
+    if (u1 === undefined) break;
+    const g0 = ceiling.at(u0) - level;
+    const g1 = ceiling.at(u1) - level;
+    if (g0 * g1 < 0) stops.push(u0 + ((u1 - u0) * g0) / (g0 - g1));
+  }
+  return stops;
+}
+
+/** Drop repeated neighbours (and a last point equal to the first), which the triangulator dislikes. */
+function dedupe(points: Array<[number, number]>): Array<[number, number]> {
+  const same = (p: [number, number], q: [number, number]) => Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6;
+  const out = points.filter((p, i) => i === 0 || !same(p, points[i - 1]!));
+  while (out.length > 1 && same(out[0]!, out[out.length - 1]!)) out.pop();
+  return out;
+}
+
+/**
+ * The sheet's outline and holes for a wall, in wall-local mm; a hole at the floor runs down through the
+ * skirt. With a `ceiling` the top edge stops under the roof sheet instead of at `wall.height`.
+ */
+export function sheetOutline(wall: WallGeometry, { skirt, extend }: WallSheet, ceiling?: SheetCeiling) {
+  const a = -extend;
+  const b = wall.width + extend;
+  const top = (u: number) => Math.min(wall.height, ceiling ? ceiling.at(u) : wall.height);
+  const stops = ceiling ? ceilingStops(a, b, ceiling, wall.height) : [a, b];
+  const outline = dedupe([
+    [a, -skirt],
+    [b, -skirt],
+    ...stops
+      .slice()
+      .reverse()
+      .map((u) => [u, top(u)] as [number, number]),
+  ]);
   const holes = wall.holes.map((hole) => {
     const floor = hole.sill <= 1;
     const v = floor ? -skirt : hole.sill;
-    return { u: hole.u, v, w: hole.width, h: hole.sill + hole.height - v };
+    // A hole may not reach the cut top edge, or the extrusion has no defined result.
+    const roof = Math.min(top(hole.u), top(hole.u + hole.width)) - 1;
+    const h = Math.min(hole.sill + hole.height, roof) - v;
+    return { u: hole.u, v, w: hole.width, h };
   });
   return { outline, holes };
+}
+
+/**
+ * A gable sheet's outline in its end wall's local mm: everything above the wall's top and under the
+ * roof sheet's underside, one sheet depth past each side.
+ */
+export function gableOutline(span: number, height: number, ceiling: SheetCeiling): Array<[number, number]> {
+  const a = -WALL_SHEET_DEPTH;
+  const b = span + WALL_SHEET_DEPTH;
+  const kept = ceilingStops(a, b, ceiling, height)
+    .map((u) => [u, Math.max(height, ceiling.at(u))] as [number, number])
+    .filter(([, y], i, all) => y > height + 1e-6 || (all[i - 1]?.[1] ?? height) > height + 1e-6 || (all[i + 1]?.[1] ?? height) > height + 1e-6);
+  if (kept.length === 0) return [];
+  const first = kept[0]!;
+  const last = kept[kept.length - 1]!;
+  return dedupe([[first[0], height], [last[0], height], ...kept.slice().reverse()]);
 }
 
 /** The Guest/editor sheet for a wall: skirt below the slab, end walls closing the corners. */
@@ -362,6 +454,17 @@ export function Shed3D({
     config.length + 2 * 0.003,
   );
   const ribbed = ribbedWalls === true;
+  // Where each wall and gable sheet stops under the roof sheet (feedback 4_DUY, 19/12).
+  const ceilings = useMemo(
+    () =>
+      ({
+        front: sheetCeiling(config, 'front'),
+        back: sheetCeiling(config, 'back'),
+        left: sheetCeiling(config, 'left'),
+        right: sheetCeiling(config, 'right'),
+      }) as Record<WallSide, SheetCeiling>,
+    [config],
+  );
   const ribSectionFor = useMemo(() => ribSection(config.wallProfile), [config.wallProfile]);
   const roofRibSection = useMemo(() => ribSection(config.roofProfile), [config.roofProfile]);
   /** A Guest wall fully covered by horizontal cladding has horizontal ribs (and hides its option box). */
@@ -401,6 +504,8 @@ export function Shed3D({
       structureParts(config, {
         showRoof: drawRoof,
         showCladding: drawCladding,
+        // The Guest page (the one caller that passes `viewMode`) hangs gutters off the walls.
+        gutterWith: viewMode === undefined ? 'roof' : 'walls',
         frameRows:
           frameRows === null
             ? null
@@ -413,6 +518,7 @@ export function Shed3D({
       config,
       drawRoof,
       drawCladding,
+      viewMode === undefined,
       frameRows === null,
       purlinRows,
       purlinSpanMm,
@@ -446,6 +552,7 @@ export function Shed3D({
             {ribbed ? (
               <RibbedWall
                 wall={wall}
+                ceiling={ceilings[wall.side]}
                 section={ribSectionFor}
                 axis={horizontalWall(wall.side) ? 'y' : 'x'}
                 color={config.colors.wall}
@@ -453,7 +560,7 @@ export function Shed3D({
             ) : (
               <mesh castShadow receiveShadow>
                 <extrudeGeometry
-                  args={[buildWallShape(wall, sheetFor(wall.side)), { depth: WALL_DEPTH, bevelEnabled: false }]}
+                  args={[buildWallShape(wall, sheetFor(wall.side), ceilings[wall.side]), { depth: WALL_DEPTH, bevelEnabled: false }]}
                 />
                 <meshStandardMaterial
                   color={config.colors.wall}
@@ -477,7 +584,8 @@ export function Shed3D({
               the requested size around a smaller hole, which is what read as "the door is off-centre"
               — the curtain and guides hung past the jambs on one side.
             */}
-            {wall.holes.map((hole, index) => {
+            {/* No options: the holes stay, the doors and windows in them go (feedback 4_DUY 19/12). */}
+            {drawOptions ? wall.holes.map((hole, index) => {
               const opening = onWall[index];
               if (opening === undefined) return null;
               const cut: Opening = {
@@ -493,7 +601,7 @@ export function Shed3D({
                   ))}
                 </group>
               );
-            })}
+            }) : null}
           </group>
         );
       }) : null}
@@ -532,8 +640,7 @@ export function Shed3D({
                   span={config.span}
                   length={config.length}
                   height={config.height}
-                  rise={part.triangle?.rise ?? 0}
-                  rightAngle={part.triangle?.rightAngle === true}
+                  ceiling={ceilings[side]}
                   section={ribSectionFor}
                   axis={horizontalWall(side) ? 'y' : 'x'}
                   color={config.colors.wall}
@@ -609,16 +716,19 @@ const RIBBED_WALL_MATERIAL = { roughness: 0.45, metalness: 0.4, envMapIntensity:
  */
 function RibbedWall({
   wall,
+  ceiling,
   section,
   axis,
   color,
 }: {
   wall: WallGeometry;
+  /** Where the roof sheet's underside runs over this wall: the sheet stops under it. */
+  ceiling: SheetCeiling;
   section: RibSection;
   axis: RibAxis;
   color: string;
 }) {
-  const { outline, holes } = useMemo(() => sheetOutline(wall, sheetFor(wall.side)), [wall]);
+  const { outline, holes } = useMemo(() => sheetOutline(wall, sheetFor(wall.side), ceiling), [wall, ceiling]);
   const geometry = useMemo(() => ribGeometry(outline, holes, section, axis), [outline, holes, section, axis]);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -680,8 +790,7 @@ function RibbedGable({
   span,
   length,
   height,
-  rise,
-  rightAngle,
+  ceiling,
   section,
   axis,
   color,
@@ -690,21 +799,15 @@ function RibbedGable({
   span: number;
   length: number;
   height: number;
-  rise: number;
-  rightAngle: boolean;
+  /** Where the roof sheet's underside runs over this end: the gable stops under it. */
+  ceiling: SheetCeiling;
   section: RibSection;
   axis: RibAxis;
   color: string;
 }) {
-  const outline = useMemo<Array<[number, number]>>(() => {
-    const apex = rightAngle ? (side === 'front' ? span : 0) : span / 2;
-    // The base runs one sheet depth past each side, over the corner the end wall closes.
-    return [
-      [-WALL_SHEET_DEPTH, height],
-      [span + WALL_SHEET_DEPTH, height],
-      [apex, height + rise],
-    ];
-  }, [side, span, height, rise, rightAngle]);
+  // Above the end wall and under the roof sheet's underside (feedback 4_DUY, 19/12): the triangle
+  // used to rise to the sheet's centre line and showed through the roof.
+  const outline = useMemo(() => gableOutline(span, height, ceiling), [span, height, ceiling]);
   const geometry = useMemo(() => ribGeometry(outline, [], section, axis), [outline, section, axis]);
   useEffect(() => () => geometry.dispose(), [geometry]);
 

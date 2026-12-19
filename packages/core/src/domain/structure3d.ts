@@ -31,7 +31,7 @@ import { fallbackInfillCount, infillPositions } from './infill';
 import { bracedBays, isDoor, openingPlanSpan, type BracingPlan } from './bracingPlan';
 import { buildWallGeometries, WALL_SHEET_DEPTH, WALL_SKIRT, wallHolesFor } from './walls';
 import type { OpeningPart, Vec3 } from './openings3d';
-import { angleMember, cSection, gutterChannel, sectionMember, sectionRoll, topHat, type SectionPt } from './sections';
+import { angleMember, cSection, gutterChannel, rectSection, sectionMember, sectionRoll, topHat, type SectionPt } from './sections';
 
 /** A part of the shell — the same descriptor the opening hardware uses. */
 export type StructurePart = OpeningPart;
@@ -241,6 +241,18 @@ export const BARGE_DROP = 100;
 export const BARGE_LAP = 1;
 /** How clear of the gutter a barge leg ends, mm — its end face must not share the gutter's face. */
 export const BARGE_GUTTER_CLEAR = 1;
+/**
+ * How far a barge's roof leg stands off the roof sheet, mm: one more than `FLASHING_GAP`.
+ *
+ * The client asked for the barge to sit 1 mm higher so it clearly laps **over** the sheeting
+ * (feedback 4_DUY, 19/12). `FLASHING_GAP` itself stays 1 — the corner trim and gutter use it too.
+ */
+export const BARGE_LIFT = FLASHING_GAP + 1;
+/**
+ * How much higher than "one gap over the barges" the ridge cap sits, mm (feedback 4_DUY, 19/12):
+ * the client wants the cap visibly lapping the barges at the apex, not flush with them.
+ */
+export const RIDGE_CAP_RAISE = 2;
 /** How thick a flashing is, mm: 1 mm folded sheet (client CAD, spec R9). */
 export const FLASHING_THICK = 1;
 /**
@@ -291,6 +303,24 @@ export interface RoofGeometry {
   rightX: number;
   /** Full depth of the roof, including the flashing-thickness edge at each gable end, mm. */
   depth: number;
+}
+
+/**
+ * Height of the roof sheet's **underside** above the floor at plan `x` (scene mm, 0 = the left wall
+ * line), for anything that must stop under the roof: the wall and gable sheets, the corner trim.
+ *
+ * The sheet's centre line passes through (0, `height`) and rises at the pitch — to the ridge on a
+ * gable, across the whole span on a skillion — so the underside is half the sheet's thickness, measured
+ * square to the slope, below it. On the outer face of a 10° wall that is about 29 mm under `height`:
+ * the sheets used to run up to `height` and showed through the roof (feedback 4_DUY, 19/12).
+ */
+export function roofUndersideY(
+  shed: Pick<DimensionedShed, 'span' | 'height' | 'roofPitchDeg' | 'structureType'>,
+  x: number,
+): number {
+  const pitch = (shed.roofPitchDeg * Math.PI) / 180;
+  const run = hasRidge(shed) ? Math.min(x, shed.span - x) : x;
+  return shed.height + run * Math.tan(pitch) - ROOF_SHEET / 2 / Math.cos(pitch);
 }
 
 export function roofGeometry(shed: DimensionedShed): RoofGeometry {
@@ -393,8 +423,10 @@ export function roofParts(shed: DimensionedShed, roof: RoofGeometry): StructureP
 const RIDGE_PAST_BARGE = 2 * FLASHING_GAP + FLASHING_THICK;
 function ridgeCapParts(shed: DimensionedShed, roof: RoofGeometry): StructurePart[] {
   const z = shed.length / 2;
-  // Centre of the cap's cross-section: on the sheet, over a barge leg (gap + thickness), one more gap.
-  const lift = ROOF_SHEET / 2 + 2 * FLASHING_GAP + FLASHING_THICK + FLASHING_THICK / 2;
+  // Centre of the cap's cross-section: on the sheet, over a barge leg (lift + thickness), one more
+  // gap, and `RIDGE_CAP_RAISE` so it reads as lapping the barges (feedback 4_DUY, 19/12).
+  const lift =
+    ROOF_SHEET / 2 + BARGE_LIFT + FLASHING_THICK + FLASHING_GAP + RIDGE_CAP_RAISE + FLASHING_THICK / 2;
   const half = RIDGE_CAP_WING / 2;
   const angle = roof.slopeAngle;
   const apexX = shed.span / 2;
@@ -706,7 +738,12 @@ export function cornerTrimParts(shed: DimensionedShed): StructurePart[] {
     const zEdge = corner.z === 0 ? -WALL_DEPTH : shed.length + WALL_DEPTH;
     const outX = corner.x === 0 ? -1 : 1;
     const outZ = corner.z === 0 ? -1 : 1;
-    const height = Math.min(heightOf(corner.wallA), heightOf(corner.wallB));
+    // Up to the eave, and never into the roof sheet: the trim's top stops `FLASHING_GAP` under the
+    // sheet's underside across both its legs (feedback 4_DUY, 19/12).
+    const xIn = xEdge + outX * out - outX * CORNER_TRIM_FACE;
+    const underRoof =
+      Math.min(roofUndersideY(shed, xEdge + outX * out), roofUndersideY(shed, xIn)) - FLASHING_GAP;
+    const height = Math.min(heightOf(corner.wallA), heightOf(corner.wallB), underRoof);
     const tag = `${corner.x === 0 ? 'left' : 'right'}-${corner.z === 0 ? 'front' : 'back'}`;
     const cx = xEdge + outX * out;
     const cz = zEdge + outZ * out;
@@ -890,8 +927,9 @@ export function gutterParts(shed: DimensionedShed, roof: RoofGeometry): Structur
  *
  * - **Up:** to the apex. The two barges of one gable end meet there, and the ridge cap laps over both
  *   (`ridgeCapParts`) — the cap is fixed last, on top, which is how the detail is built.
- * - **Down:** `BARGE_GUTTER_CLEAR` inside the gutter's outer face. The hanging leg runs past the
- *   gutter's end, `FLASHING_GAP` outside it, which is where a barge laps a gutter's stop end.
+ * - **Down:** to the roof sheet's own edge (`EAVE_SIDE` past the wall line), so the barge is
+ *   exactly as long as the sheeting it covers (feedback 4_DUY, 19/12). It used to run on to the
+ *   gutter's outer face, about 100 mm past the sheet.
  *
  * ## The count is the bill's, not a guess
  *
@@ -906,43 +944,65 @@ export function bargeParts(shed: DimensionedShed, roof: RoofGeometry): Structure
   const angle = roof.slopeAngle;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  /** How far the angle's outside corner stands off the sheet it covers. */
-  const off = FLASHING_GAP + FLASHING_THICK;
-  /** The gutter's outer face, measured from the wall line. */
-  const outer = WALL_DEPTH + GUTTER_BACK_GAP + GUTTER_WIDTH;
+  /** How far the angle's outside corner stands off the sheet's top (`BARGE_LIFT`, 19/12). */
+  const off = BARGE_LIFT + FLASHING_THICK;
+  /** How far it stands off the sheet's end — that gap is unchanged. */
+  const endOff = FLASHING_GAP + FLASHING_THICK;
   const ends = [
-    [-EAVE_GABLE - off, 1, 'front'],
-    [shed.length + EAVE_GABLE + off, -1, 'back'],
+    [-EAVE_GABLE - endOff, 1, 'front'],
+    [shed.length + EAVE_GABLE + endOff, -1, 'back'],
   ] as const;
   const colour = shed.colors.barge;
 
   if (hasRidge(shed)) {
     const apexX = shed.span / 2;
-    const eaveT = (apexX + outer - BARGE_GUTTER_CLEAR) / cos;
+    const eaveT = (apexX + EAVE_SIDE) / cos;
 
+    /*
+     * Each raking piece is drawn as its two legs (feedback 4_DUY, 19/12). The leg on the roof is a
+     * strip along the slope. The hanging leg is a flat plate in the gable's own plane, **mitred** on
+     * the vertical through the apex: drawn as one angle cut square to the slope, the two hanging legs
+     * of one end crossed each other at the apex, which is the sliver the client circled.
+     */
+    const lift = ROOF_SHEET / 2 + off;
+    const t = FLASHING_THICK;
     for (const side of [-1, 1] as const) {
       const tag = side === -1 ? 'left' : 'right';
       /** The slope's outward (up) normal: left slope faces −x, right faces +x. */
       const n: Vec3 = [side * sin, cos, 0];
-      /** A point `t` down the slope from the apex, `off` above the sheet's top face. */
-      const onTop = (t: number, z: number): Vec3 => {
-        const lift = ROOF_SHEET / 2 + off;
-        return [apexX + side * t * cos + n[0] * lift, roof.ridgeY - t * sin + n[1] * lift, z];
-      };
+      /** The angle's outside corner, `t` down the slope from the apex, `off` above the sheet's top. */
+      const corner = (u: number): [number, number] => [
+        apexX + side * u * cos + n[0] * lift,
+        roof.ridgeY - u * sin + n[1] * lift,
+      ];
+      const eaveOut = corner(eaveT);
+      const eaveIn: [number, number] = [eaveOut[0] - n[0] * BARGE_DROP, eaveOut[1] - n[1] * BARGE_DROP];
+      /** The leg's top and lower edges, met by the vertical through the apex: the mitre. */
+      const apexOut: [number, number] = [apexX, roof.ridgeY + lift / cos];
+      const apexIn: [number, number] = [apexX, roof.ridgeY + (lift - BARGE_DROP) / cos];
+      const plate: [number, number][] = [eaveOut, apexOut, apexIn, eaveIn];
+
       for (const [z, inward, end] of ends) {
+        const strip = (u: number): Vec3 => {
+          const [x, y] = corner(u);
+          return [x - n[0] * (t / 2), y - n[1] * (t / 2), z + inward * ((BARGE_FACE + t) / 2)];
+        };
+        const from = strip(eaveT);
+        const to = strip(0);
         parts.push(
-          angleMember(
+          sectionMember(
             `barge-${tag}-${end}`,
-            onTop(eaveT, z),
-            onTop(0, z),
-            [0, 0, inward],
-            [-n[0], -n[1], 0],
-            BARGE_FACE,
-            BARGE_DROP,
-            FLASHING_THICK,
+            rectSection(BARGE_FACE - t, t),
+            from,
+            to,
+            sectionRoll(from, to, [0, 0, 1]),
             colour,
             'trim',
           ),
+        );
+        const zA = Math.min(z, z + inward * t);
+        parts.push(
+          sectionMember(`barge-${tag}-${end}-drop`, plate, [0, 0, zA], [0, 0, zA + t], 0, colour, 'trim'),
         );
       }
     }
@@ -964,7 +1024,7 @@ export function bargeParts(shed: DimensionedShed, roof: RoofGeometry): Structure
     const l = ROOF_SHEET / 2 + lift;
     return [x + n[0] * l, shed.height + x * tan + n[1] * l, z];
   };
-  const lowX = -(outer - BARGE_GUTTER_CLEAR);
+  const lowX = -EAVE_SIDE;
   const highX = shed.span + EAVE_GABLE;
 
   for (const [z, inward, end] of ends) {
@@ -989,8 +1049,8 @@ export function bargeParts(shed: DimensionedShed, roof: RoofGeometry): Structure
    * more barge height up, one more gap out — and runs past their outer faces like the ridge cap does.
    */
   const corner = onTop(highX, 0, off + FLASHING_THICK + FLASHING_GAP);
-  const cx = corner[0] + up[0] * off;
-  const cy = corner[1] + up[1] * off;
+  const cx = corner[0] + up[0] * endOff;
+  const cy = corner[1] + up[1] * endOff;
   const zFront = -EAVE_GABLE - RIDGE_PAST_BARGE;
   const zBack = shed.length + EAVE_GABLE + RIDGE_PAST_BARGE;
   parts.push(
@@ -1073,11 +1133,14 @@ export function rafterLines(shed: DimensionedShed, roof: RoofGeometry): RafterLi
    *
    * The roof sheet's centre line passes through (0, height) at the pitch, so its underside at `x` is
    * `height + run · tan θ − (ROOF_SHEET / 2) / cos θ`. The purlins sit on the rafter and carry the
-   * sheet, so the rafter's top is that underside less `GIRT_SECTION + PURLIN_CLEAR`. Before this the
+   * sheet, so the rafter's top is that underside less `PURLIN_DEPTH + PURLIN_CLEAR`, both measured
+   * square to the slope since the purlin leans with the roof (feedback 4_DUY item 10, 19/12: the purlin
+   * is the girt's 98 top-hat now, not a 75 box, so the rafter sits about 23 mm lower). Before 04/12 the
    * rafter's top met the sheet at the eave and the ridge and the purlins were sunk into it.
    */
   const tan = Math.tan((shed.roofPitchDeg * Math.PI) / 180);
-  const drop = ROOF_SHEET / 2 / Math.cos(Math.atan(tan)) + GIRT_SECTION + PURLIN_CLEAR;
+  const cos = Math.cos(Math.atan(tan));
+  const drop = (ROOF_SHEET / 2 + PURLIN_DEPTH + PURLIN_CLEAR) / cos;
   const plumbDepth = RAFTER_DEPTH * Math.hypot(1, tan);
   if (hasRidge(shed)) {
     const apexX = shed.span / 2;
@@ -1090,6 +1153,12 @@ export function rafterLines(shed: DimensionedShed, roof: RoofGeometry): RafterLi
 
 /** Gap left between a purlin's top and the roof sheet's underside, so the two never share a plane, mm. */
 export const PURLIN_CLEAR = 15;
+
+/**
+ * A roof purlin's depth square to the slope, mm: the wall girt's top-hat (`GIRT_HAT_DEPTH`), laid on
+ * the rafter with its 100 base down and its 30 crown up under the sheet (feedback 4_DUY item 10, 19/12).
+ */
+export const PURLIN_DEPTH = GIRT_HAT_DEPTH;
 
 /**
  * A member drawn as an extruded polygon: `points` in world XY (mm, counter-clockwise), `depth` along z.
@@ -1769,6 +1838,16 @@ export function purlinUnderside(shed: DimensionedShed, roof: RoofGeometry): (x: 
  * which the client does not have, so there is nothing honest to draw yet. Columns and rafters are
  * unaffected — they are at the bay lines either way.
  */
+/**
+ * The eave Cee's top, mm: `PURLIN_CLEAR` under the roof sheet's underside across the girt strip it
+ * stands in (from the wall line `wallX` to the column's face, `inward` of it).
+ */
+function eaveCeeTop(shed: DimensionedShed, wallX: number, inward: 1 | -1): number {
+  return (
+    Math.min(roofUndersideY(shed, wallX), roofUndersideY(shed, wallX + inward * FRAME_LINE)) - PURLIN_CLEAR
+  );
+}
+
 export function purlinAndGirtParts(
   shed: DimensionedShed,
   layout: FrameRowLayout | null,
@@ -1793,16 +1872,29 @@ export function purlinAndGirtParts(
      * the positions they had, so the spacing the book chose is unchanged.
      */
     const underside = purlinUnderside(shed, roof);
-    const centreY = (x: number): number => underside(x) + GIRT_SECTION / 2;
-    const purlin = (x: number): StructurePart => ({
-      kind: 'purlin',
-      shape: 'box',
-      position: [x, centreY(x), shed.length / 2],
-      size: [GIRT_SECTION, GIRT_SECTION, run],
-      color: PURLIN_COLOR,
-      finish: 'galvanised',
-    });
-    const eaveX = FRAME_LINE + GIRT_SECTION / 2;
+    const pitch = (shed.roofPitchDeg * Math.PI) / 180;
+    /*
+     * A purlin is the girt's top-hat (feedback 4_DUY item 10, 19/12), leaning with the roof: its 100
+     * base on the rafter's top, its crown up towards the sheet, square to the slope it sits on.
+     */
+    const purlin = (x: number): StructurePart => {
+      const rising = !hasRidge(shed) || x < shed.span / 2;
+      const normal: Vec3 = [rising ? -Math.sin(pitch) : Math.sin(pitch), Math.cos(pitch), 0];
+      // The base's mid-plane, half its 1 mm thickness above the rafter's top.
+      const foot = [x + normal[0] * 0.5, underside(x) + normal[1] * 0.5] as const;
+      const from: Vec3 = [foot[0], foot[1], FRAME_LINE];
+      const to: Vec3 = [foot[0], foot[1], FRAME_LINE + run];
+      return sectionMember(
+        'purlin',
+        topHat(PURLIN_DEPTH, GIRT_BAND, 30, 20, 1),
+        from,
+        to,
+        sectionRoll(from, to, normal),
+        PURLIN_COLOR,
+        'galvanised',
+      );
+    };
+    const eaveX = FRAME_LINE + GIRT_BAND / 2;
     if (hasRidge(shed)) {
       /*
        * Each slope carries its rows from the eave to the ridge. The ridge row is no single shared
@@ -1833,12 +1925,11 @@ export function purlinAndGirtParts(
      * strip to the column's outer face. Its top stops `PURLIN_CLEAR` under the roof sheet over that
      * strip — the same clearance a purlin keeps.
      */
-    const sheetUnder = (x: number): number => underside(x) + GIRT_SECTION + PURLIN_CLEAR;
     for (const [wallX, inward] of [
       [0, 1],
       [shed.span, -1],
     ] as const) {
-      const top = Math.min(sheetUnder(wallX), sheetUnder(wallX + inward * FRAME_LINE)) - PURLIN_CLEAR;
+      const top = eaveCeeTop(shed, wallX, inward);
       const y = top - FRAME_SECTION / 2;
       const from: Vec3 = [wallX, y, FLASHING_GAP];
       const to: Vec3 = [wallX, y, shed.length - FLASHING_GAP];
@@ -1882,9 +1973,7 @@ export function purlinAndGirtParts(
   const feet = FRAME_LINE - 0.5;
   // A row whose band would reach the eave Cee is left out: the Cee is the top member of that wall.
   const eaveBottom = (x: number): number =>
-    Math.min(lines.top(x), lines.top(x + (x < shed.span / 2 ? FRAME_LINE : -FRAME_LINE))) +
-    GIRT_SECTION -
-    FRAME_SECTION;
+    eaveCeeTop(shed, x, x < shed.span / 2 ? 1 : -1) - FRAME_SECTION;
   /*
    * A row stops at each opening it would cross (05/12): it ends against the opening's jamb, and a
    * row clear above the header runs through. One run per row when the wall has no opening.
@@ -2140,6 +2229,12 @@ export interface ShellOptions {
    * are the renderer's, not this function's; `Shed3D` skips them on the same flag.
    */
   showCladding?: boolean;
+  /**
+   * Which switch the gutters and downpipes follow. `'roof'` (the default, the dealer editor) draws
+   * them with the roof. `'walls'` (the Guest page, feedback 4_DUY 19/12) draws them with the walls:
+   * hidden in No wall and Frame, still there in No roof — they hang off the wall line, not the sheet.
+   */
+  gutterWith?: 'roof' | 'walls';
   frameRows: FrameRowLayout | null;
   /**
    * Whether the design has knee braces.
@@ -2189,8 +2284,11 @@ export function structureParts(shed: DimensionedShed, options: ShellOptions): St
   }
 
   if (options.showRoof) {
-    parts.push(...roofParts(shed, roof), ...bargeParts(shed, roof), ...gutterParts(shed, roof));
+    parts.push(...roofParts(shed, roof), ...bargeParts(shed, roof));
   }
+  const gutterShown =
+    options.gutterWith === 'walls' ? options.showCladding !== false : options.showRoof;
+  if (gutterShown) parts.push(...gutterParts(shed, roof));
 
   return parts;
 }

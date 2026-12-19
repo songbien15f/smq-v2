@@ -855,6 +855,83 @@ Không có lỗi trang; typecheck site qua.
 
 ![Vào Build trên điện thoại nằm ngang — trước/sau](img/guest-mobile-app/step2-sheet-hidden.png)
 
+## Feedback 4_DUY (19/12) — flashing, tôn tường, No options, gutter, purlin
+
+Nguồn: `4_DUY (2).docx`, các mục 7, 8, 9, 9 (mục 9 thứ hai) và 10. Plan: `docs/plans/guest-feedback-4-duy-2026-12-19.md`.
+Bỏ qua 9 ý 2 (tooltip) và 9 ý 3 (toolbar) vì anh đã làm.
+Hình học nằm trong `@sq/core/domain/structure3d.ts` (dùng chung), nên 3D của trình soạn báo giá dealer cũng đổi theo.
+Ảnh chụp bằng `qa/guest-mobile-app/fb4.mjs` (nhà Garage mặc định 6×6 m, cao 3 m, mái 10°), ghép bằng `fb4-montage.py`.
+
+### 7 + 8 ý 1–2 — Gable flashing và ridge flashing
+
+**Client:** gable flashing chưa khít ở đỉnh; ridge flashing nhích lên 2 mm để phủ gable flashing; gable flashing nhích lên 1 mm để phủ tôn mái; barge kết thúc bằng mép tôn mái.
+
+**Sửa:**
+- Ridge cap nâng thêm 2 mm (`RIDGE_CAP_RAISE = 2`).
+- Barge cách mặt tôn mái 2 mm thay vì 1 mm (`BARGE_LIFT = FLASHING_GAP + 1`). `FLASHING_GAP` giữ nguyên vì corner trim và gutter cũng dùng nó.
+- Đầu dưới barge dừng ở mép tôn mái (`EAVE_SIDE`) thay vì chạy tới mặt ngoài gutter (trước đó dài hơn tôn khoảng 100 mm). Áp dụng cho cả mái hai mái lẫn mái một mái.
+- Ở đỉnh, hai barge trước đây cắt vuông nên nhìn sát vẫn thấy khe tam giác. Nay mỗi barge gồm một dải phẳng và một tấm đứng (`-drop`) cắt vát theo mặt phẳng đứng qua đỉnh, nên hai bên gặp nhau khít.
+
+![Đỉnh hồi — trước/sau](img/guest-mobile-app/fb4-ridge.png)
+
+![Góc eave, gable flashing dừng ở mép tôn — trước/sau](img/guest-mobile-app/fb4-eave.png)
+
+### 8 ý 3 — Tôn tường và corner flashing không xuyên qua tôn mái
+
+**Nguyên nhân:** tôn tường và corner trim đều cao tới `shed.height`. Mặt dưới tôn mái ở mặt ngoài tường thấp hơn mức đó (khoảng 25 mm ở mái 10°), nên tôn tường xuyên qua tôn mái.
+
+**Sửa:**
+- Core: hàm mới `roofUndersideY(shed, x)` cho cao độ mặt dưới tôn mái tại x.
+- Corner trim dừng 1 mm (`FLASHING_GAP`) dưới mặt dưới tôn mái, lấy điểm thấp hơn giữa mặt ngoài và mặt trong của nó.
+- `Shed3D.tsx`: thêm `sheetCeiling(shed, side)`. Mép trên tôn tường (cả `RibbedWall` của Guest lẫn tường phẳng) và tôn tam giác đầu hồi (`RibbedGable`) được cắt theo mặt dưới tôn mái, kể cả độ dày 50 mm của tôn tường.
+- `walls.ts` (2D) không đổi.
+
+**Kiểm tra** (`npx tsx qa/guest-mobile-app/fb4-clip.ts`): so mọi đỉnh của tôn tường, tôn đầu hồi và corner trim với `roofUndersideY`.
+
+| Mái | Tôn tường/hồi cao nhất so với mặt dưới tôn mái | Corner trim |
+|---|---|---|
+| Hai mái 5° | 0.00 mm | −5.37 mm |
+| Hai mái 10° | 0.00 mm | −9.82 mm |
+| Hai mái 22.5° | 0.00 mm | −21.71 mm |
+| Một mái 5° | 0.00 mm | −5.37 mm |
+
+Ảnh dưới bên phải (`8b-walltop`) chụp ở chế độ No roof: mép trên tôn tường nay chạy theo độ dốc mái.
+
+![Góc trước-trái nhìn từ dưới lên — trước/sau](img/guest-mobile-app/fb4-corner.png)
+
+**Còn lại:** trình soạn dealer khi không dùng tôn có sóng vẽ tam giác đầu hồi bằng khối `gable-end-*` của core; khối này chưa được cắt.
+
+### 9 ý 1 — "No options" chỉ còn ô trống của cửa
+
+**Sửa:** ở chế độ No options, `Shed3D.tsx` không vẽ cánh cửa, ray và khung cửa (`openingParts`). Lỗ trên tường vẫn giữ. Khung opening trong frame vẫn giữ vì nó là kết cấu.
+
+![No options — trước/sau](img/guest-mobile-app/fb4-nooptions.png)
+
+### 9 (mục thứ hai) — Gutter và downpipe đi theo tường
+
+**Sửa:** thêm `ShellOptions.gutterWith: 'roof' | 'walls'`, mặc định `'roof'`. Viewer dùng `'walls'` khi có chọn chế độ xem; hiện chỉ trang Guest truyền `viewMode`, nên dealer không đổi.
+- No wall và Frame: gutter và downpipe ẩn.
+- No roof: gutter và downpipe hiện.
+
+![No wall (trên) và No roof (dưới) — trước/sau](img/guest-mobile-app/fb4-gutter.png)
+
+### 10 — Purlin dùng profile top-hat của wall girt, nghiêng theo mái
+
+**Trước:** purlin là hộp vuông 75×75 không xoay.
+
+**Sửa:**
+- Purlin dùng đúng tiết diện girt: `topHat(98, 100, 30, 20, 1)`. Đế nằm trên mặt rafter, mũ hướng lên tôn mái, xoay theo độ dốc của từng mái (`PURLIN_DEPTH = GIRT_HAT_DEPTH`).
+- Purlin cao 98 mm thay vì 75 mm, nên rafter hạ xuống để vẫn chừa 15 mm (`PURLIN_CLEAR`) dưới tôn mái. Rafter hạ 23 mm (98 − 75) ở mái phẳng. Khoảng trống nay được đo vuông góc với mặt mái, nên theo phương đứng rafter hạ khoảng 24.7 mm ở mái 10°. Cột, knee brace và cột đầu hồi đọc `rafterLines` nên tự theo.
+- Eave Cee giữ nguyên vị trí (hàm mới `eaveCeeTop`).
+
+![Frame view ở đầu hồi — trước/sau](img/guest-mobile-app/fb4-purlin.png)
+
+### Kiểm tra chung
+
+- Typecheck core, viewer3d, site và client đều qua. Build core và viewer3d qua.
+- Test core: 1294 qua, 16 bỏ qua, 0 lỗi. Test hình học được sửa theo vị trí mới (corner trim dưới mặt tôn, ridge purlin nghiêng, purlin nằm trên rafter); không thêm file test.
+- Không có lỗi trang khi chụp ảnh.
+
 ## Hỏi đáp
 
 **Ô "Roof sheeting" nằm ở đâu?** Bảng thiết kế bên trái trang Guest, ngay dưới "Wall sheeting"; mặc định Corrugated. Design summary có dòng "Roof sheeting: …".
